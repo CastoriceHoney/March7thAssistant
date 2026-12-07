@@ -224,7 +224,10 @@ class Config(metaclass=SingletonMeta):
         """加载默认配置信息"""
         try:
             with open(config_example_path, 'r', encoding='utf-8') as file:
-                return self.yaml.load(file) or {}
+                data = self.yaml.load(file) or {}
+            if sys.platform == "darwin" and data.get("local_control_mode") == "foreground":
+                data["local_control_mode"] = "background"
+            return data
         except FileNotFoundError:
             sys.exit("默认配置文件未找到")
 

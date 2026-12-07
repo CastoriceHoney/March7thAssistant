@@ -52,8 +52,9 @@ def begin_input_dispatch(now):
 
 
 def background_enabled(config):
+    default_mode = 'background' if sys.platform == 'darwin' else 'foreground'
     return (sys.platform in ('win32', 'darwin')
-            and config.get_value('local_control_mode', 'foreground') == 'background'
+            and config.get_value('local_control_mode', default_mode) == 'background'
             and get_control_backend(config) == 'local')
 
 

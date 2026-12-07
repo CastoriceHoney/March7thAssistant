@@ -39,11 +39,17 @@ def test_visibility_unlocks_local_and_hides_windows_only_on_darwin():
     assert "uacFreeCard" not in shown
 
 
-def test_background_enabled_allows_darwin(monkeypatch):
+def test_background_enabled_allows_darwin(monkeypatch, tmp_path):
+    from module.config.config import Config
     monkeypatch.setattr(input_base, "sys", SimpleNamespace(platform="darwin"))
     monkeypatch.setattr(input_base, "get_control_backend", lambda cfg: "local")
+    assert input_base.background_enabled(_Cfg()) is True
     assert input_base.background_enabled(_Cfg(local_control_mode="background")) is True
     assert input_base.background_enabled(_Cfg(local_control_mode="foreground")) is False
+
+    monkeypatch.setattr("module.config.config.sys", SimpleNamespace(platform="darwin"))
+    cfg = Config("./assets/config/version.txt", "./assets/config/config.example.yaml", str(tmp_path / "config.yaml"))
+    assert cfg.get_value("local_control_mode") == "background"
 
 
 def test_detect_server_for_game_path_reads_app_info(tmp_path):
