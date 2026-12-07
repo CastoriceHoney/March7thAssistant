@@ -486,6 +486,10 @@ def _force_stop():
     log.error(f"任务未能在 {STOP_GRACE_SECONDS} 秒内停在安全位置，强制结束进程")
     run_session.note(status=STATUS_STOPPED, error="已按停止指令强制结束")
     restore_temporary_graphics(final=True, blocking=False)
+    import sys as _sys
+    if _sys.platform == "darwin":
+        from module.game.macos_resolution import restore_macos_resolution
+        restore_macos_resolution(final=True, blocking=False, logger=log, wait_wineserver=0.0)
     run_session.finish(EXIT_STOPPED)
     os._exit(EXIT_STOPPED)
 
@@ -539,10 +543,16 @@ def _game_connection(task_id):
                 run_session.record.pop("adb_status_endpoint")
                 run_session.update_record()
             recover_temporary_graphics(log)
+            import sys as _sys
+            if _sys.platform == "darwin":
+                from module.game.macos_resolution import recover_macos_resolution, restore_macos_resolution
+                recover_macos_resolution(log)
             try:
                 yield
             finally:
                 restore_temporary_graphics(final=True)
+                if _sys.platform == "darwin":
+                    restore_macos_resolution(final=True, logger=log)
 
 
 def run_main_actions(no_run_immediately=False):

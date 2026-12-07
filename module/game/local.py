@@ -172,9 +172,12 @@ class LocalGameController(GameControllerBase):
 
         if use_launcher:
             explicit_path = self.game_path if path_exists else ""
+            private_env = os.environ.get("MARCH7TH_LAUNCHER_PRIVATE_SERVER", "").strip().lower()
+            private_server = private_env in ("1", "true", "yes", "on")
             try:
                 resp = LauncherBridgeClient().start_hsr(
                     game_path=explicit_path,
+                    private_server=private_server,
                     automation=True,
                 )
             except LauncherBridgeError as exc:
@@ -310,6 +313,8 @@ class LocalGameController(GameControllerBase):
                 if not stopped_via_launcher:
                     self.terminate_named_process(self.process_name)
                 restore_temporary_graphics(final=True)
+                from module.game.macos_resolution import restore_macos_resolution
+                restore_macos_resolution(final=True, logger=self.logger, wait_wineserver=8.0)
                 self.log_info(f"游戏终止：{self.process_name}")
                 return True
             if in_desktop_twin():

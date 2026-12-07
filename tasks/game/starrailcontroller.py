@@ -93,11 +93,21 @@ class StarRailController(LocalGameController):
         if sys.platform == "darwin" and "win32gui" not in globals() and "win32gui" not in sys.modules:
             from module.automation.macos_background_input import _WineBridgeConnection
             from module.game.macos_launcher import LauncherBridgeClient, read_active_hsr_context
+            from module.game.macos_resolution import begin_macos_resolution_override
             try:
                 pause_ctl.check_stop()
                 if deadline is not None and time.monotonic() >= deadline:
                     return False
                 ctx = read_active_hsr_context() or {}
+                current_res = self.get_resolution()
+                if current_res is None or current_res != (int(width), int(height)):
+                    begin_macos_resolution_override(
+                        self.game_path,
+                        current_res,
+                        (int(width), int(height)),
+                        logger=self.logger,
+                        active_context=ctx,
+                    )
                 port = int(ctx.get("bridgePort") or 0)
                 token = str(ctx.get("bridgeToken") or "")
                 if port > 0 and token:

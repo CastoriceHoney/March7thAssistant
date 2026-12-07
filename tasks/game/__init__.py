@@ -767,6 +767,9 @@ def start_game(headless=None, *, optimize_graphics=True, screen_ready=None, pres
 def _finish_game_run():
     try:
         restore_temporary_graphics(final=True)
+        if sys.platform == "darwin":
+            from module.game.macos_resolution import restore_macos_resolution
+            restore_macos_resolution(final=True, logger=log)
     finally:
         task_power_request.release(log)
 
