@@ -24,11 +24,17 @@ class StarRailController(LocalGameController):
         super().__init__(cfg=cfg, logger=logger)
         self.game_resolution = None
         self.game_auto_hdr = None
-        import pyautogui
-        self.screen_resolution = pyautogui.size()
+        if sys.platform == "darwin":
+            from module.automation.macos_window import get_screen_physical_resolution
+            self.screen_resolution = get_screen_physical_resolution()
+        else:
+            import pyautogui
+            self.screen_resolution = pyautogui.size()
 
     def change_resolution(self, width: int, height: int):
         """通过注册表修改游戏分辨率"""
+        if "get_game_resolution" not in globals() or "set_game_resolution" not in globals():
+            return
         try:
             self.game_resolution = get_game_resolution()
             if self.game_resolution:
@@ -46,6 +52,8 @@ class StarRailController(LocalGameController):
 
     def restore_resolution(self):
         """通过注册表恢复游戏分辨率"""
+        if "set_game_resolution" not in globals():
+            return
         try:
             if self.game_resolution:
                 set_game_resolution(self.game_resolution[0], self.game_resolution[1], self.game_resolution[2])
@@ -55,6 +63,8 @@ class StarRailController(LocalGameController):
 
     def change_auto_hdr(self, status: Literal["enable", "disable", "unset"] = "unset"):
         """通过注册表修改游戏自动 HDR 设置"""
+        if "get_game_auto_hdr" not in globals() or "set_game_auto_hdr" not in globals():
+            return
         status_map = {"enable": "启用", "disable": "禁用", "unset": "未设置"}
         try:
             self.game_auto_hdr = get_game_auto_hdr(self.game_path)
@@ -68,6 +78,8 @@ class StarRailController(LocalGameController):
 
     def restore_auto_hdr(self):
         """通过注册表恢复游戏自动 HDR 设置"""
+        if "set_game_auto_hdr" not in globals():
+            return
         status_map = {"enable": "启用", "disable": "禁用", "unset": "未设置"}
         try:
             if self.game_auto_hdr:
@@ -78,6 +90,33 @@ class StarRailController(LocalGameController):
 
     def resize_game_window(self, width: int, height: int, *, deadline: Optional[float] = None) -> bool:
         """在当前显示器的工作区内调整普通窗口的客户区尺寸。"""
+        if sys.platform == "darwin" and "win32gui" not in globals() and "win32gui" not in sys.modules:
+            from module.automation.macos_background_input import _WineBridgeConnection
+            from module.game.macos_launcher import LauncherBridgeClient, read_active_hsr_context
+            try:
+                pause_ctl.check_stop()
+                if deadline is not None and time.monotonic() >= deadline:
+                    return False
+                ctx = read_active_hsr_context() or {}
+                port = int(ctx.get("bridgePort") or 0)
+                token = str(ctx.get("bridgeToken") or "")
+                if port > 0 and token:
+                    conn = _WineBridgeConnection()
+                    conn.configure(port, token)
+                    try:
+                        conn.request("fit_window", timeout=5.0, width=int(width), height=int(height))
+                        self.log_info(f"已通过后台输入桥请求将游戏窗口调整为 {width}x{height}，正在重新检查")
+                        return True
+                    finally:
+                        conn.close()
+                LauncherBridgeClient().fit_window(width, height, timeout=30.0)
+                self.log_info(f"已通过 March7th Launcher 请求将游戏窗口调整为 {width}x{height}，正在重新检查")
+                return True
+            except Exception as exc:
+                self.log_warning(f"调整 macOS 游戏窗口失败：{exc}")
+                return False
+        if "win32gui" not in globals():
+            return False
         try:
             hwnd = self.get_window_handle()
             if not hwnd:
@@ -200,6 +239,9 @@ class StarRailController(LocalGameController):
             self.log_debug(f"桌面分辨率: {screen_width}x{screen_height}")
 
     def change_auto_battle(self, status: bool) -> None:
+        if "get_auto_battle_open_setting" not in globals():
+            self.log_debug("非 Windows 平台跳过启动前注册表自动战斗设置，战斗内将自动检测并开启")
+            return
         try:
             auto_battle_status = get_auto_battle_open_setting()
             if auto_battle_status is not None and auto_battle_status != status:

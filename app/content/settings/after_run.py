@@ -1,3 +1,4 @@
+import sys
 from PySide6.QtWidgets import QFileDialog
 from qfluentwidgets import FluentIcon as FIF
 from qfluentwidgets import PushSettingCard
@@ -12,11 +13,16 @@ from utils.desktop_twin import in_desktop_twin
 
 def build(host):
     def choose_script():
+        file_filter = (
+            tr("脚本或应用程序 (*.sh *.command *.app);;所有文件 (*)")
+            if sys.platform == "darwin"
+            else tr("脚本或可执行文件 (*.exe *.bat *.cmd *.ps1)")
+        )
         script_path, _ = QFileDialog.getOpenFileName(
             host.card_parent,
             tr("脚本或程序路径"),
             "",
-            tr("脚本或可执行文件 (*.exe *.bat *.cmd *.ps1)")
+            file_filter
         )
         if not script_path or cfg.script_path == script_path:
             return

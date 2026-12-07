@@ -1,6 +1,7 @@
 from abc import abstractmethod
 import os
 import shutil
+import sys
 import time
 import subprocess
 import ctypes
@@ -78,6 +79,9 @@ class GameControllerBase:
             return False
         windll = getattr(ctypes, "windll", None)
         if windll is None:
+            if sys.platform == "darwin":
+                from module.automation.macos_window import is_window_foreground
+                return is_window_foreground(hwnd)
             return False
         user32 = windll.user32
         return bool(
@@ -112,6 +116,14 @@ class GameControllerBase:
     def get_resolution(self) -> Optional[Tuple[int, int]]:
         """检查游戏窗口的分辨率"""
         try:
+            if sys.platform == "darwin" and "win32gui" not in sys.modules:
+                from module.automation.macos_window import find_window
+                window_name = getattr(self, "window_name", "")
+                win = find_window(window_name) if window_name else None
+                if win is None:
+                    self.log_debug("游戏窗口未找到")
+                    return None
+                return win.real_width, win.real_height
             hwnd = self.get_window_handle()
             if hwnd == 0:
                 self.log_debug("游戏窗口未找到")
@@ -146,88 +158,25 @@ class GameControllerBase:
         self.log_warning(f"将在{delay}秒后开始执行系统操作：{action}")
         time.sleep(delay)  # 暂停指定的秒数
 
-        try:
-            if action == 'Shutdown':
-                os.system("shutdown /s /t 0")
-            elif action == 'Sleep':
-                # 必须先关闭休眠，否则下面的指令不会进入睡眠，而是优先休眠
-                os.system("powercfg -h off")
-                os.system("rundll32.exe powrprof.dll,SetSuspendState 0,1,0")
-                os.system("powercfg -h on")
-            elif action == 'Hibernate':
-                os.system("shutdown /h")
-            elif action == 'Restart':
-                os.system("shutdown /r")
-            elif action == 'Logoff':
-                os.system("shutdown /l")
-            elif action == 'TurnOffDisplay':
-                HWND_BROADCAST = 0xFFFF
-                WM_SYSCOMMAND = 0x0112
-                SC_MONITORPOWER = 0xF170
-                ctypes.windll.user32.SendMessageW(HWND_BROADCAST, WM_SYSCOMMAND, SC_MONITORPOWER, 2)
-            elif action == 'RunScript':
-                if not self.run_script():
-                    return False
-            self.log_info(f"执行系统操作：{action}")
-            return True
-        except Exception as e:
-            self.log_error(f"执行系统操作时发生错误：{action}, 错误：{e}")
+        from utils.system_power import execute_power_action
+        if not execute_power_action(action, script_path=self.script_path, logger=self.logger, system_fn=os.system):
             return False
+        self.log_info(f"执行系统操作：{action}")
+        return True
 
     def run_script(self) -> bool:
-        """运行指定的程序或脚本（支持.exe、.ps1和.bat）"""
-        if not self.script_path or not isinstance(self.script_path, str) or not os.path.exists(
-                self.script_path):
-            self.log_warning(f"指定的路径无效或不存在：{self.script_path}")
-            return False
-
-        try:
-            # 获取脚本所在目录
-            script_dir = os.path.dirname(os.path.abspath(self.script_path))
-            # 保存当前工作目录
-            original_cwd = os.getcwd()
-
-            try:
-                # 切换到脚本所在目录
-                os.chdir(script_dir)
-
-                file_ext = os.path.splitext(self.script_path)[1].lower()
-                if file_ext == '.ps1':
-                    # PowerShell脚本
-                    shell = shutil.which("pwsh.exe") or "powershell.exe"
-                    subprocess.Popen([shell, "-ExecutionPolicy", "Bypass", "-File", self.script_path],
-                                     creationflags=subprocess.CREATE_NEW_CONSOLE)
-                    self.log_info(f"已启动PowerShell脚本：{self.script_path}")
-                elif file_ext == '.bat':
-                    # Batch脚本
-                    subprocess.Popen([self.script_path], shell=True,
-                                     creationflags=subprocess.CREATE_NEW_CONSOLE)
-                    self.log_info(f"已启动Batch脚本：{self.script_path}")
-                elif file_ext == '.exe':
-                    # 可执行文件
-                    subprocess.Popen([self.script_path],
-                                     creationflags=subprocess.CREATE_NEW_CONSOLE)
-                    self.log_info(f"已启动可执行文件：{self.script_path}")
-                else:
-                    self.log_warning(f"不支持的文件类型：{file_ext}")
-                    return False
-                return True
-            finally:
-                # 恢复原始工作目录
-                os.chdir(original_cwd)
-        except Exception as e:
-            self.log_error(f"启动脚本时发生错误：{str(e)}")
-            return False
+        """运行指定的程序或脚本"""
+        from utils.system_power import run_user_script
+        return run_user_script(self.script_path, logger=self.logger)
 
     @staticmethod
     def set_foreground_window_with_retry(hwnd) -> None:
-        """尝试将窗口设置为前台。
-
-        逻辑：
-        1. 校验句柄并在最小化时恢复窗口
-        2. 直接尝试 SetForegroundWindow
-        3. 使用 AttachThreadInput 将当前线程与前台线程挂接后重试
-        """
+        """尝试将窗口设置为前台。"""
+        if sys.platform == "darwin":
+            from module.automation.macos_window import activate_window
+            if not hwnd or not activate_window(hwnd):
+                raise RuntimeError("Failed to activate macOS window")
+            return
 
         user32 = ctypes.windll.user32
         kernel32 = ctypes.windll.kernel32

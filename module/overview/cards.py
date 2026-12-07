@@ -1,4 +1,5 @@
 from pathlib import Path
+import sys
 
 from module.connection_values import build_target_supported
 from module.instance_limits import ECHO
@@ -137,8 +138,16 @@ REMOTE_SWITCHES = tuple(k for card in SETTINGS for k in card.keys
 def setup_check(config, backend, connection_error, is_file):
     if connection_error:
         return Check("connection", "error", tr("游戏连接设置需要调整"), str(connection_error), "setting:control_backend")
-    if backend == "local" and not (config.game_path and is_file(config.game_path)):
-        return Check("game_path", "error", tr("找不到本地游戏"), tr("选择游戏的可执行文件后即可开始。"), "setting:game_path")
+    if backend == "local":
+        has_game = bool(config.game_path and is_file(config.game_path))
+        if not has_game and sys.platform == "darwin":
+            method = config.get_value("game_launch_method", "march7th_launcher")
+            if method == "march7th_launcher":
+                from module.game.macos_launcher import read_hsr_profile
+                profile_path = str((read_hsr_profile() or {}).get("gamePath") or "").strip()
+                has_game = bool(profile_path and is_file(profile_path))
+        if not has_game:
+            return Check("game_path", "error", tr("找不到本地游戏"), tr("选择游戏的可执行文件后即可开始。"), "setting:game_path")
     return None
 
 

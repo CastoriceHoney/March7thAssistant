@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 import ntpath
 import os
+import sys
 
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal, Slot
 
@@ -50,10 +51,10 @@ class SummaryRow:
 def _candidate(path, source, epic):
     sources = {"configured": tr("当前设置"), "running": tr("正在运行的游戏"), "hoyoplay": tr("官方启动器"),
                "default": tr("默认安装位置"), "start_menu": tr("开始菜单"), "epic": tr("Epic 游戏商城"),
-               "manual": tr("手动选择")}
+               "march7th_launcher": tr("March7th Launcher"), "manual": tr("手动选择")}
     server = server_for_path(path) or ""
     label = {"cn": tr("国服"), "global": tr("国际服")}.get(server, "")
-    return GameCandidate(path, source, sources[source], server, label, bool(epic))
+    return GameCandidate(path, source, sources.get(source, source), server, label, bool(epic))
 
 
 class _SearchResult(QObject):
@@ -251,6 +252,9 @@ class SetupModel(QObject):
             values["game_path"] = path
         if epic != before_epic and epic != current_epic:
             values["game_launch_method"] = "epic" if epic else "direct"
+        elif sys.platform == "darwin" and not self.config.get_value("game_launch_method"):
+            from module.game.macos_launcher import launcher_app_installed
+            values["game_launch_method"] = "march7th_launcher" if launcher_app_installed() else "direct"
         result = self._save(values)
         if result.ok:
             self._game_before = self._game_values()

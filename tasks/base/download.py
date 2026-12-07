@@ -1,3 +1,5 @@
+import shutil
+import sys
 import urllib.request
 import subprocess
 import requests
@@ -9,12 +11,16 @@ from module.update.download_proxy import get_update_download_aria2_args, get_upd
 
 def download_with_progress(download_url, save_path, use_update_proxy=False):
 
-    aria2_path = os.path.abspath("./assets/binary/aria2c.exe")
+    if sys.platform == "win32":
+        bundled_aria2 = os.path.abspath("./assets/binary/aria2c.exe")
+        aria2_path = bundled_aria2 if os.path.exists(bundled_aria2) else shutil.which("aria2c")
+    else:
+        aria2_path = shutil.which("aria2c")
     proxies = urllib.request.getproxies() if not use_update_proxy else {}
     aria2_proxy_args = get_update_download_aria2_args() if use_update_proxy else []
     request_proxies = get_update_download_requests_proxies() if use_update_proxy else None
 
-    if os.path.exists(aria2_path):
+    if aria2_path and os.path.exists(aria2_path):
         command = [
             aria2_path,
             "--disable-ipv6=true",

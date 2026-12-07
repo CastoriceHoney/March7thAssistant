@@ -112,6 +112,21 @@ def _epic_paths(records):
 
 
 def search_games(configured) -> list[Found]:
+    if sys.platform == "darwin":
+        found = {}
+        candidates = []
+        if configured and os.path.isfile(configured):
+            candidates.append((configured, "configured"))
+        from module.game.macos_launcher import read_hsr_profile
+        profile = read_hsr_profile() or {}
+        profile_path = str(profile.get("gamePath") or "").strip()
+        if profile_path and os.path.isfile(profile_path):
+            candidates.append((profile_path, "march7th_launcher"))
+        for path, source in candidates:
+            key = path_key(os.path.abspath(path))
+            if key not in found:
+                found[key] = Found(os.path.abspath(path), source)
+        return list(found.values())
     if sys.platform != "win32":
         return []
     found = {}

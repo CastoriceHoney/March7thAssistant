@@ -1,7 +1,9 @@
-"""一次游戏任务持有的 Windows 系统电源请求。"""
+"""一次游戏任务持有的系统防休眠电源请求。"""
 import ctypes
 from ctypes import wintypes
 from functools import cache
+import os
+import subprocess
 import sys
 
 
@@ -45,7 +47,22 @@ class WindowsSystemPowerRequest:
         self._request = None
 
     def acquire(self, log):
-        if sys.platform != "win32" or self._request is not None:
+        if self._request is not None:
+            return
+        if sys.platform == "darwin":
+            try:
+                proc = subprocess.Popen(
+                    ["caffeinate", "-i", "-w", str(os.getpid())],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+                self._request = ("caffeinate", proc)
+            except OSError as error:
+                log.warning(f"未能启动 macOS caffeinate 防自动睡眠：{error}")
+            else:
+                log.debug("已启动 macOS caffeinate 防自动睡眠")
+            return
+        if sys.platform != "win32":
             return
         try:
             api = _kernel32()
@@ -68,6 +85,20 @@ class WindowsSystemPowerRequest:
     def release(self, log):
         request, self._request = self._request, None
         if request is None:
+            return
+        if isinstance(request, tuple) and len(request) == 2 and request[0] == "caffeinate":
+            proc = request[1]
+            try:
+                if proc.poll() is None:
+                    proc.terminate()
+                    proc.wait(timeout=2)
+                log.debug("已停止 macOS caffeinate 防自动睡眠")
+            except Exception as error:
+                try:
+                    proc.kill()
+                except Exception:
+                    pass
+                log.warning(f"未能正常停止 macOS caffeinate：{error}")
             return
         api, handle = request
         try:

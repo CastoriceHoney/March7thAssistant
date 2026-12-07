@@ -80,6 +80,7 @@ def test_cloud_turn_keeps_the_navigation_budget_and_recovers_locally(runtime, mo
 
 @pytest.mark.parametrize("system,backend,profile,supported", [
     ("win32", "local", "pc_1080", True),
+    ("darwin", "local", "pc_1080", True),
     ("linux", "local", "pc_1080", False),
     ("win32", "cloud", "pc_1080", True),
     ("linux", "cloud", "pc_1080", True),

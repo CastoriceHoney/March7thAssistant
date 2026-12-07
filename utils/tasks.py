@@ -64,7 +64,7 @@ def task_is_supported(task_id, config=None):
     if task_id in ("unknowable", "unknowabletemp"):
         import sys
         return (get_ui_profile(config).name == "pc_1080"
-                and (backend == "cloud" or sys.platform == "win32" and backend == "local"))
+                and (backend == "cloud" or sys.platform in ("win32", "darwin") and backend == "local"))
     if task_id == "kitchen":
         return backend in {"local", "cloud"} and get_ui_profile(config).name != "touch_720"
     if task_id == "app_update":

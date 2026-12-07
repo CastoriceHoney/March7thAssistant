@@ -1,3 +1,4 @@
+import sys
 from PySide6.QtCore import Qt, Signal, QTimer
 from PySide6.QtWidgets import QPushButton
 from qfluentwidgets import ExpandSettingCard, SettingCard, ComboBox, CaptionLabel, FluentIcon as FIF
@@ -22,17 +23,31 @@ class GamePathSettingCard(ExpandSettingCard):
 
         self.launchMethodCard = SettingCard(FIF.GAME, tr("游戏启动方式"), parent=self.view)
         self.comboBox = ComboBox(self.launchMethodCard)
-        self.comboBox.addItem(tr("直接启动"), userData="direct")
-        self.comboBox.addItem(tr("通过 Epic 启动"), userData="epic")
-        self.comboBox.setCurrentIndex(1 if cfg.get_value("game_launch_method", "direct") == "epic" else 0)
+        if sys.platform == "darwin":
+            self.comboBox.addItem(tr("通过 March7th Launcher 启动"), userData="march7th_launcher")
+            self.comboBox.addItem(tr("直接启动"), userData="direct")
+            method = cfg.get_value("game_launch_method", "march7th_launcher")
+            self.comboBox.setCurrentIndex(1 if method == "direct" else 0)
+        else:
+            self.comboBox.addItem(tr("直接启动"), userData="direct")
+            self.comboBox.addItem(tr("通过 Epic 启动"), userData="epic")
+            self.comboBox.setCurrentIndex(1 if cfg.get_value("game_launch_method", "direct") == "epic" else 0)
         self.launchMethodCard.hBoxLayout.addWidget(self.comboBox, 0, Qt.AlignmentFlag.AlignRight)
         self.launchMethodCard.hBoxLayout.addSpacing(16)
         self.viewLayout.addWidget(self.launchMethodCard)
 
-        self.epicDescription = CaptionLabel(tr(
-            "请选择 Epic 渠道版的 StarRail.exe，并提前登录 Epic。助手会打开 HoYoPlay 并点击「开始游戏」。"
-            "无人值守运行前，请以管理员身份启动 Epic Games 启动器，避免 HoYoPlay 弹出 UAC 确认。"
-        ), self.view)
+        description_text = (
+            tr(
+                "通过已安装的 March7th Launcher 自动启动 Wine/DXMT 游戏并启用 macOS 后台输入桥。"
+                "游戏路径可选择 StarRail.exe，或留空以复用启动器中已保存的星铁配置。"
+            )
+            if sys.platform == "darwin"
+            else tr(
+                "请选择 Epic 渠道版的 StarRail.exe，并提前登录 Epic。助手会打开 HoYoPlay 并点击「开始游戏」。"
+                "无人值守运行前，请以管理员身份启动 Epic Games 启动器，避免 HoYoPlay 弹出 UAC 确认。"
+            )
+        )
+        self.epicDescription = CaptionLabel(description_text, self.view)
         self.epicDescription.setWordWrap(True)
         self.epicDescription.setContentsMargins(48, 0, 24, 12)
         self.viewLayout.addWidget(self.epicDescription)
@@ -48,7 +63,12 @@ class GamePathSettingCard(ExpandSettingCard):
         self._updateDescription()
 
     def _updateDescription(self):
-        self.epicDescription.setVisible(self.comboBox.currentData() == "epic")
+        visible = (
+            self.comboBox.currentData() == "march7th_launcher"
+            if sys.platform == "darwin"
+            else self.comboBox.currentData() == "epic"
+        )
+        self.epicDescription.setVisible(visible)
         self.viewLayout.activate()
         self._adjustViewSize()
         if self.isExpand:

@@ -23,7 +23,7 @@ class UpdateResult:
 
 
 def unavailable_reason():
-    return "" if sys.platform == "win32" else tr("从游戏更新抽卡记录仅支持 Windows。")
+    return "" if sys.platform in ("win32", "darwin") else tr("从游戏更新抽卡记录仅支持 Windows 和 macOS。")
 
 
 def update_records(store, mode="normal", progress=None):

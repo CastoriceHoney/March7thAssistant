@@ -316,6 +316,18 @@ def _resolve_redemption_server() -> str | None:
     if sys.platform == "win32":
         from utils.registry.star_rail_setting import get_server_by_registry
         return get_server_by_registry()
+    if sys.platform == "darwin":
+        from module.game.macos_launcher import read_active_hsr_context, read_hsr_profile
+        from utils.game_server import detect_server_for_game_path
+        for candidate in (
+            getattr(cfg, "game_path", None),
+            (read_active_hsr_context() or {}).get("gamePath"),
+            (read_hsr_profile() or {}).get("gamePath"),
+        ):
+            detected = detect_server_for_game_path(candidate)
+            if detected:
+                return detected
+        return None
     return "cn"
 
 

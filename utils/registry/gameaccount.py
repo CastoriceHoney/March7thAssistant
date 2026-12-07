@@ -21,7 +21,8 @@ def server_for_path(game_path):
     path = get_reg_path(game_path)
     if path:
         return {reg_path_cn.casefold(): "cn", reg_path_oversea.casefold(): "global"}.get(path.casefold())
-    return None
+    from utils.game_server import detect_server_for_game_path
+    return detect_server_for_game_path(game_path)
 
 
 def gamereg_uid(game_path=None):

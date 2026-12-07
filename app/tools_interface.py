@@ -77,7 +77,10 @@ class ToolsInterface(ScrollArea):
         self.vBoxLayout.addWidget(self.grid, 1)
 
         if sys.platform != 'win32':
-            for card in (self.automaticPlotCard, self.unlockfpsCard, self.cloudTouchCard, self.desktopTwinCard):
+            disabled_cards = (self.unlockfpsCard, self.cloudTouchCard, self.desktopTwinCard)
+            if sys.platform != 'darwin':
+                disabled_cards = (self.automaticPlotCard, *disabled_cards)
+            for card in disabled_cards:
                 card.setDisabled(True)
         self.gameScreenshotCard.setVisible(True)
         self.desktopTwinCard.setHidden(sys.platform == 'win32' and in_desktop_twin())
@@ -87,7 +90,7 @@ class ToolsInterface(ScrollArea):
         qconfig.themeChanged.connect(self._restyle)
         qconfig.themeColorChanged.connect(self._restyle)
 
-        if sys.platform == 'win32' and not self.automaticPlotCard.isHidden() and self.automaticPlotCard.getSwitchState():
+        if sys.platform in ('win32', 'darwin') and not self.automaticPlotCard.isHidden() and self.automaticPlotCard.getSwitchState():
             self.__startAutoPlot()
 
     def locate(self, tool_id):
@@ -368,7 +371,8 @@ class ToolsInterface(ScrollArea):
             return
         self._desktop_twin_hosting = active
         self._refreshDesktopTwinCard()
-        for card in (self.automaticPlotCard, self.unlockfpsCard, self.cloudTouchCard):
+        self.automaticPlotCard.setDisabled(active or sys.platform not in ("win32", "darwin"))
+        for card in (self.unlockfpsCard, self.cloudTouchCard):
             card.setDisabled(active or sys.platform != "win32")
         for card in (self.gameScreenshotCard, self.redemptionCodeCard, self.screenTestCard, self.characterExportCard):
             card.setDisabled(active)
@@ -388,7 +392,7 @@ class ToolsInterface(ScrollArea):
         self.gameScreenshotCard.setFileOnly(bool(connection.error or adb))
         if not can_run_plot:
             tool.stop_plot()
-        elif (sys.platform == "win32" and (was_hidden or connection_changed) and not self._desktop_twin_hosting
+        elif (sys.platform in ("win32", "darwin") and (was_hidden or connection_changed) and not self._desktop_twin_hosting
               and self.automaticPlotCard.getSwitchState()):
             self.__startAutoPlot()
         self.redemptionCodeCard.setVisible(task_is_supported("redemption", connection))

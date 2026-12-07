@@ -50,9 +50,9 @@ class CurrentPage(QWidget):
         self.log.setEntries(controller.log_entries())
 
     def retranslateUi(self):
-        windows = sys.platform == "win32"
-        self.card.retranslateUi(pause_key=self.controller.pause_key() if windows else "",
-                                stop_key=self.controller.stop_key() if windows else "")
+        hotkeys_supported = sys.platform in ("win32", "darwin")
+        self.card.retranslateUi(pause_key=self.controller.pause_key() if hotkeys_supported else "",
+                                stop_key=self.controller.stop_key() if hotkeys_supported else "")
         self.log.retranslateUi()
         self.log.setEmptyText(tr("任务运行时，日志会显示在这里"))
         self.refresh()

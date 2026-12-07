@@ -20,6 +20,7 @@ AutoPlot 是整个自动对话功能的主控制器，负责：
 
 from __future__ import annotations
 
+import sys
 import time
 from typing import Callable
 
@@ -266,6 +267,10 @@ class AutoPlot(QObject):
         """
         if getattr(auto.input_handler, 'is_background', False) is True:
             return auto.input_handler.is_available()
+        if sys.platform == 'darwin':
+            from module.automation.macos_window import find_window, is_window_foreground
+            window = find_window(self._game_title_name)
+            return window is not None and is_window_foreground(window)
         if gw is None:
             # 非 Windows 平台无法枚举窗口，假定激活以放行后续对话检测
             return True

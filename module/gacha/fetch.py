@@ -405,6 +405,22 @@ def _configured_game_data_dir(explicit_game_path=None) -> Path | None:
     return data_dir if data_dir.is_dir() else None
 
 
+def _translate_wine_path(win_path: str, wine_prefix: Path) -> Path | None:
+    cleaned = str(win_path or "").strip().replace("\\", "/")
+    if len(cleaned) < 3 or cleaned[1] != ":":
+        return None
+    drive = cleaned[0].lower()
+    rel = cleaned[2:].lstrip("/")
+    if drive == "z":
+        return Path("/") / rel
+    dosdevice = wine_prefix / "dosdevices" / f"{drive}:"
+    if dosdevice.exists():
+        return dosdevice.resolve() / rel
+    if drive == "c":
+        return wine_prefix / "drive_c" / rel
+    return None
+
+
 class WarpClient:
     def __init__(self, config=None, *, progress=None, load_uid=None, game_path=None):
         self.progress = progress
@@ -474,6 +490,34 @@ class WarpClient:
         configured = _configured_game_data_dir(self.game_path)
         if configured is not None:
             add_locale(configured)
+
+        if sys.platform == "darwin":
+            from module.game.macos_launcher import launcher_data_dir, read_active_hsr_context, read_hsr_profile
+            for candidate_path in (
+                (read_active_hsr_context() or {}).get("gamePath"),
+                (read_hsr_profile() or {}).get("gamePath"),
+            ):
+                data_dir = _configured_game_data_dir(candidate_path)
+                if data_dir is not None:
+                    add_locale(data_dir)
+            wine_prefix = launcher_data_dir() / "mac-runtime" / "wineprefix"
+            users_dir = wine_prefix / "drive_c" / "users"
+            if users_dir.is_dir():
+                for user_dir in users_dir.iterdir():
+                    if not user_dir.is_dir():
+                        continue
+                    for sub in strs:
+                        log_file = user_dir / "AppData" / "LocalLow" / sub.strip("/") / "Player.log"
+                        if not log_file.is_file():
+                            continue
+                        try:
+                            content = log_file.read_text(encoding="utf-8", errors="ignore")
+                            for match in _PLAYER_LOG_RE.findall(content):
+                                translated = _translate_wine_path(match, wine_prefix)
+                                if translated is not None and translated.is_dir():
+                                    add_locale(translated)
+                        except OSError:
+                            pass
 
         return locales or None
 

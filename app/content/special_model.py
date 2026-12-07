@@ -141,8 +141,8 @@ class SpecialModel(QObject):
         result = []
         if "local" in task.requires:
             backend = connection.control_backend
-            if sys.platform != "win32":
-                result.append(Check("fail", tr("只能在 Windows 上用本地客户端运行")))
+            if sys.platform not in ("win32", "darwin"):
+                result.append(Check("fail", tr("只能在 Windows 或 macOS 上用本地客户端运行")))
             elif connection.error is None and backend == "local":
                 result.append(Check("ok", tr("运行方式：本地客户端")))
             elif backend in CHOICES["control_backend"]:

@@ -284,6 +284,14 @@ class RunController(QObject):
 
     def _registerGlobalHotkey(self):
         """注册全局热键"""
+        if sys.platform == 'darwin':
+            self._unregisterGlobalHotkey()
+            from utils.macos_hotkeys import macos_hotkey_manager
+            hotkey = cfg.get_value("hotkey_stop_task", "f10")
+            if macos_hotkey_manager.register("stop_task", hotkey, self._onGlobalHotkeyPressed):
+                self._hotkey_registered = True
+                self._current_hotkey = hotkey
+            return
         if sys.platform == 'win32':
             # 先取消之前的热键
             self._unregisterGlobalHotkey()
@@ -308,6 +316,12 @@ class RunController(QObject):
 
     def _unregisterGlobalHotkey(self):
         """取消注册全局热键"""
+        if sys.platform == 'darwin':
+            from utils.macos_hotkeys import macos_hotkey_manager
+            macos_hotkey_manager.unregister("stop_task")
+            self._hotkey_registered = False
+            self._current_hotkey = None
+            return
         if sys.platform == 'win32':
             if self._hotkey_registered and self._hotkey_handler is not None:
                 try:
@@ -405,6 +419,14 @@ class RunController(QObject):
 
     def _registerPauseHotkey(self):
         """注册暂停/继续任务全局热键"""
+        if sys.platform == 'darwin':
+            self._unregisterPauseHotkey()
+            from utils.macos_hotkeys import macos_hotkey_manager
+            hotkey = cfg.get_value("hotkey_pause_task", "f8")
+            if macos_hotkey_manager.register("pause_task", hotkey, self._onPauseHotkeyPressed):
+                self._pause_hotkey_registered = True
+                self._pause_current_hotkey = hotkey
+            return
         if sys.platform == 'win32':
             self._unregisterPauseHotkey()
 
@@ -428,6 +450,12 @@ class RunController(QObject):
 
     def _unregisterPauseHotkey(self):
         """取消注册暂停/继续任务全局热键"""
+        if sys.platform == 'darwin':
+            from utils.macos_hotkeys import macos_hotkey_manager
+            macos_hotkey_manager.unregister("pause_task")
+            self._pause_hotkey_registered = False
+            self._pause_current_hotkey = None
+            return
         if sys.platform == 'win32':
             if self._pause_hotkey_registered and self._pause_hotkey_handler is not None:
                 try:
@@ -483,6 +511,16 @@ class RunController(QObject):
 
     def _registerAutoplotHotkey(self):
         """注册自动对话全局热键"""
+        if sys.platform == 'darwin':
+            self._unregisterAutoplotHotkey()
+            if not cfg.get_value("hotkey_toggle_autoplot_enable", False):
+                return
+            from utils.macos_hotkeys import macos_hotkey_manager
+            hotkey = cfg.get_value("hotkey_toggle_autoplot", "f9")
+            if macos_hotkey_manager.register("toggle_autoplot", hotkey, self._onAutoplotHotkeyPressed):
+                self._autoplot_hotkey_registered = True
+                self._autoplot_current_hotkey = hotkey
+            return
         if sys.platform == 'win32':
             self._unregisterAutoplotHotkey()
 
@@ -509,6 +547,12 @@ class RunController(QObject):
 
     def _unregisterAutoplotHotkey(self):
         """取消注册自动对话全局热键"""
+        if sys.platform == 'darwin':
+            from utils.macos_hotkeys import macos_hotkey_manager
+            macos_hotkey_manager.unregister("toggle_autoplot")
+            self._autoplot_hotkey_registered = False
+            self._autoplot_current_hotkey = None
+            return
         if sys.platform == 'win32':
             if self._autoplot_hotkey_registered and self._autoplot_hotkey_handler is not None:
                 try:
@@ -2027,31 +2071,9 @@ class RunController(QObject):
                 self.logMessage.emit(f"执行完成后操作: {label}\n")
             except Exception:
                 pass
-
-            # 其他系统操作（Windows）
-            if act == 'Shutdown':
-                sp.run(['shutdown', '/s', '/t', '0'])
-            elif act == 'Sleep':
-                try:
-                    os.system('powercfg -h off')
-                    os.system('rundll32.exe powrprof.dll,SetSuspendState 0,1,0')
-                    os.system('powercfg -h on')
-                except Exception as e:
-                    self.logMessage.emit(f"进入睡眠失败: {e}\n")
-            elif act == 'Hibernate':
-                sp.run(['shutdown', '/h'])
-            elif act == 'Restart':
-                sp.run(['shutdown', '/r'])
-            elif act == 'Logoff':
-                sp.run(['shutdown', '/l'])
-            elif act == 'TurnOffDisplay':
-                try:
-                    HWND_BROADCAST = 0xFFFF
-                    WM_SYSCOMMAND = 0x0112
-                    SC_MONITORPOWER = 0xF170
-                    ctypes.windll.user32.SendMessageW(HWND_BROADCAST, WM_SYSCOMMAND, SC_MONITORPOWER, 2)
-                except Exception as e:
-                    self.logMessage.emit(f"关闭显示器失败: {e}\n")
+            from utils.system_power import execute_power_action
+            if not execute_power_action(act):
+                self.logMessage.emit(f"执行完成后操作失败: {label}\n")
         except Exception as e:
             try:
                 self.logMessage.emit(f"执行完成后操作时出错: {e}\n")
@@ -2072,6 +2094,9 @@ class RunController(QObject):
         self._unregisterGlobalHotkey()
         self._unregisterAutoplotHotkey()
         self._unregisterPauseHotkey()
+        if sys.platform == 'darwin':
+            from utils.macos_hotkeys import macos_hotkey_manager
+            macos_hotkey_manager.stop()
         if self._pause_supported and not self._remote:
             self._resetPauseRuntime()
         self._external_task_active = False

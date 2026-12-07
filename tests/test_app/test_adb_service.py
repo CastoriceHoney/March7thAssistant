@@ -32,7 +32,7 @@ def test_current_backend_follows_legacy_switch_until_explicit(values, backend):
     assert service.current_backend(FakeConfig(**values)) == backend
 
 
-@pytest.mark.parametrize("platform, backend", [("win32", "local"), ("linux", "cloud"), ("darwin", "cloud")])
+@pytest.mark.parametrize("platform, backend", [("win32", "local"), ("linux", "cloud"), ("darwin", "local")])
 def test_display_connection_falls_back_on_invalid_backend(monkeypatch, platform, backend):
     monkeypatch.setattr(service, "sys", SimpleNamespace(platform=platform))
     config = FakeConfig(control_backend="bogus")

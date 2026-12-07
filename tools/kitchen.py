@@ -115,13 +115,13 @@ def _control_backend():
     backend = get_control_backend(cfg)
     if backend not in {"local", "cloud"} or get_ui_profile(cfg).name != "pc_1080":
         raise ValueError("欢闹厨房目前支持本地和云游戏的电脑界面")
-    if backend == "local" and sys.platform != "win32":
-        raise ValueError("本地游戏仅支持 Windows，其他平台请使用云游戏")
+    if backend == "local" and sys.platform not in ("win32", "darwin"):
+        raise ValueError("本地游戏仅支持 Windows 和 macOS，其他平台请使用云游戏")
     return backend
 
 
 def _require_game_control():
-    if _control_backend() == "local":
+    if _control_backend() == "local" and sys.platform == "win32":
         from utils.admin import is_user_admin
 
         if not is_user_admin():

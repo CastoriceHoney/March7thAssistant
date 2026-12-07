@@ -320,7 +320,7 @@ class MainWindow(FluentWindow):
 
     def _finishStartup(self):
         # 记住的自动对话是后台功能，不能依赖用户打开工具箱。
-        if (sys.platform == 'win32' and cfg.get_value('autoplot_remember_enable', False)
+        if (sys.platform in ('win32', 'darwin') and cfg.get_value('autoplot_remember_enable', False)
                 and cfg.get_value('autoplot_enable', False)):
             QTimer.singleShot(0, self, self._restoreAutoPlot)
         # 如果有启动任务，延迟执行

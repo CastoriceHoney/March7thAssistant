@@ -1,3 +1,4 @@
+import sys
 from PySide6.QtWidgets import QFileDialog
 from qfluentwidgets import FluentIcon as FIF
 from qfluentwidgets import MessageBox
@@ -18,11 +19,16 @@ from app.content.backend import block_while_running
 
 def build(host):
     def choose_game_path():
+        file_filter = (
+            tr("StarRail.exe / 应用与脚本 (*.exe *.app *.sh *.command);;所有文件 (*)")
+            if sys.platform == "darwin"
+            else tr("脚本或可执行文件 (*.exe *.bat *.cmd *.ps1)")
+        )
         game_path, _ = QFileDialog.getOpenFileName(
             host.card_parent,
             tr("选择游戏路径"),
             "",
-            tr("脚本或可执行文件 (*.exe *.bat *.cmd *.ps1)")
+            file_filter
         )
         if not game_path or cfg.game_path == game_path:
             return
@@ -33,14 +39,26 @@ def build(host):
         """切换到后台模式前说明限制；确认后才写入配置，取消则保留原模式。"""
         if value != 'background':
             return True
+        if sys.platform == "darwin":
+            body = tr(
+                "macOS 后台模式依托 March7th Launcher 的虚拟光标与 ScreenCaptureKit 截图实现，运行期间不会抢占物理鼠标和键盘，但需注意：\n\n"
+                "• 需使用支持自动化接口的 March7th Launcher 启动星铁，并在系统设置中授予“屏幕录制”权限。\n"
+                "• 游戏窗口可以放在其他窗口之后，但不能最小化到程序坞。\n"
+                "• 请在启动方式中选择“通过 March7th Launcher 启动”以自动启用后台输入桥。\n\n"
+                "设置在下次启动任务时生效。"
+            )
+        else:
+            body = tr(
+                "后台模式下，任务运行时你可以继续使用电脑，但仍有以下限制：\n\n"
+                "• 点击和拖动会短暂借用鼠标，完成后归还；你正在移动鼠标时，任务会等鼠标停下再操作。\n"
+                "• 在大世界中按键时，光标会被短暂锁定在游戏窗口中央。\n"
+                "• 游戏窗口可以放在其他窗口后面，但不能最小化；运行期间请保持系统解锁。\n"
+                "• 锄大地、第三方模拟宇宙等独立程序不受此设置影响，仍需前台运行。\n\n"
+                "设置在下次启动任务时生效，自动对话需重新开启。完整说明见使用文档“后台运行”。"
+            )
         confirm = MessageBox(
             tr("启用后台模式前请确认"),
-            tr("后台模式下，任务运行时你可以继续使用电脑，但仍有以下限制：\n\n"
-               "• 点击和拖动会短暂借用鼠标，完成后归还；你正在移动鼠标时，任务会等鼠标停下再操作。\n"
-               "• 在大世界中按键时，光标会被短暂锁定在游戏窗口中央。\n"
-               "• 游戏窗口可以放在其他窗口后面，但不能最小化；运行期间请保持系统解锁。\n"
-               "• 锄大地、第三方模拟宇宙等独立程序不受此设置影响，仍需前台运行。\n\n"
-               "设置在下次启动任务时生效，自动对话需重新开启。完整说明见使用文档“后台运行”。"),
+            body,
             host.window
         )
         confirm.yesButton.setText(tr("我已了解，启用后台模式"))

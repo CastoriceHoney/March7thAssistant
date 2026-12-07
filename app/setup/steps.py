@@ -1,5 +1,6 @@
 """向导的五个步骤和完成页。每一步只管显示和收集，读取、保存都在 SetupModel 里。"""
 from dataclasses import replace
+import sys
 from types import SimpleNamespace
 
 from PySide6.QtCore import Qt, QTime, Signal
@@ -315,8 +316,8 @@ class LocalGame(QWidget):
         self._epic = on
 
     def _browse(self):
-        path, _ = QFileDialog.getOpenFileName(self.window(), tr("选择 StarRail.exe"), self._path,
-                                              tr("可执行文件 (*.exe)"))
+        file_filter = tr("可执行文件 (*.exe);;所有文件 (*)") if sys.platform == "darwin" else tr("可执行文件 (*.exe)")
+        path, _ = QFileDialog.getOpenFileName(self.window(), tr("选择 StarRail.exe"), self._path, file_filter)
         if not path:
             return
         item = self.model.inspect(path)

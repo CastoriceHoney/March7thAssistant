@@ -12,6 +12,10 @@ class Screenshot:
     def is_application_fullscreen(window):
         if get_control_backend(cfg) != "local":
             return True
+        if sys.platform == "darwin":
+            from .macos_window import get_screen_physical_resolution
+            real_w, real_h = Screenshot.get_window_real_resolution(window)
+            return (real_w, real_h) == get_screen_physical_resolution()
         import pyautogui
         screen_width, screen_height = pyautogui.size()
         return (window.width, window.height) == (screen_width, screen_height)
@@ -24,13 +28,15 @@ class Screenshot:
         if backend != "local":
             from module.game import get_game_controller
             return get_game_controller(backend).get_resolution()
+        if sys.platform == "darwin":
+            return int(getattr(window, "real_width", window.width)), int(getattr(window, "real_height", window.height))
         import win32gui  # 延迟导入，避免非 Windows 平台报错
         left, top, right, bottom = win32gui.GetClientRect(window._hWnd)
         return right - left, bottom - top
 
     @staticmethod
     def get_window_region(window):
-        if get_control_backend(cfg) != "local":
+        if get_control_backend(cfg) != "local" or sys.platform == "darwin":
             return (0, 0, *Screenshot.get_window_real_resolution(window))
         if Screenshot.is_application_fullscreen(window):
             return (window.left, window.top, window.width, window.height)
@@ -44,6 +50,9 @@ class Screenshot:
     def get_window(title):
         if get_control_backend(cfg) != "local":
             return False
+        if sys.platform == "darwin":
+            from .macos_window import find_window
+            return find_window(title) or False
         import pyautogui
         windows = pyautogui.getWindowsWithTitle(title)
         if windows:
@@ -140,6 +149,36 @@ class Screenshot:
         if window:
             from .input_base import background_enabled
             required_background = (background_enabled(cfg) if require_background is None else require_background) and title == cfg.game_title_name
+            if sys.platform == "darwin":
+                if required_background and getattr(window, "miniaturized", False):
+                    return False
+                left, top, width, height = Screenshot.get_window_region(window)
+                if width <= 0 or height <= 0:
+                    return False
+                use_background = cfg.use_background_screenshot if use_background_screenshot is None else use_background_screenshot
+                use_background = required_background or use_background
+                from .macos_window import capture_window
+                screenshot = capture_window(
+                    window,
+                    crop=crop,
+                    use_background=bool(use_background),
+                    require_background=bool(required_background),
+                )
+                if screenshot is None:
+                    return False
+                real_width, _ = Screenshot.get_window_real_resolution(window)
+                if real_width > 1920 and (title != cfg.game_title_name or get_ui_profile(cfg).name == "pc_1080"):
+                    screenshot_scale_factor = 1920 / real_width
+                    screenshot = screenshot.resize((int(1920 * crop[2]), int(1080 * crop[3])))
+                else:
+                    screenshot_scale_factor = 1
+                screenshot_pos = (
+                    int(left + width * crop[0]),
+                    int(top + height * crop[1]),
+                    int(width * crop[2] * screenshot_scale_factor),
+                    int(height * crop[3] * screenshot_scale_factor),
+                )
+                return screenshot, screenshot_pos, screenshot_scale_factor
             if required_background:
                 import win32gui
                 if win32gui.IsIconic(window._hWnd):
@@ -209,6 +248,12 @@ class Screenshot:
 
             return screenshot, screenshot_pos, screenshot_scale_factor
 
+        if sys.platform == "darwin" and not require_background and title == getattr(cfg, "game_title_name", None):
+            process_name = getattr(cfg, "game_process_name", None)
+            if process_name:
+                from .macos_window import is_game_process_running
+                if not is_game_process_running(process_name):
+                    raise GameWindowLost("游戏进程已退出，游戏窗口已关闭")
         if sys.platform == "win32" and not require_background and title == getattr(cfg, "game_title_name", None):
             process_name = getattr(cfg, "game_process_name", None)
             if process_name:

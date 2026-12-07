@@ -188,14 +188,27 @@ class RedemptionCodeCard(ToolCard):
             if sys.platform == 'win32':
                 from utils.registry.star_rail_setting import get_server_by_registry
                 server = get_server_by_registry()
-                if not server and warn:
-                    self._info_warning(
-                        tr('无法判断服务器类型'),
-                        tr('无法获取最新兑换码'),
-                        self.message_box
-                    )
+            elif sys.platform == 'darwin':
+                from module.game.macos_launcher import read_active_hsr_context, read_hsr_profile
+                from utils.game_server import detect_server_for_game_path
+                server = None
+                for candidate in (
+                    getattr(cfg, "game_path", None),
+                    (read_active_hsr_context() or {}).get("gamePath"),
+                    (read_hsr_profile() or {}).get("gamePath"),
+                ):
+                    detected = detect_server_for_game_path(candidate)
+                    if detected:
+                        server = detected
+                        break
             else:
                 server = 'cn'  # 云游戏默认国服
+            if not server and warn:
+                self._info_warning(
+                    tr('无法判断服务器类型'),
+                    tr('无法获取最新兑换码'),
+                    self.message_box
+                )
             return server
         except Exception as e:
             if warn:

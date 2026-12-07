@@ -13,7 +13,7 @@ from utils.desktop_twin import in_desktop_twin
 from .style import solid
 from .common import border_color, icon_of, is_evernight, secondary, surface_color
 
-TAGS = {"local": ("仅 Windows", "可后台"), "cloud": ("Windows / macOS / Linux", "无窗口"),
+TAGS = {"local": ("Windows / macOS", "可后台"), "cloud": ("Windows / macOS / Linux", "无窗口"),
         "adb": ("ADB", "部分任务")}
 DETAILS = {"local": "在这台电脑上运行 PC 版游戏，支持全部任务。",
            "cloud": "在浏览器中运行云游戏，可以无窗口运行，也能用 Docker 部署。",

@@ -44,10 +44,10 @@ def test_tasks_settings_run_page_and_overview_update(editable, qtbot, tmp_path, 
     info.write_text("Cognosphere\nStar Rail", encoding="utf-8")
     assert model.check_game("") and model.check_game(tmp_path / "absent") and model.check_game(info)
     assert not model.check_game(game)
-    assert model.set_game(game, True).ok
+    assert model.set_game(game, sys.platform == "win32").ok
     host = window.settingInterface.pages["run_mode"].host
     assert host.gamePathCard.card.contentLabel.text() == str(game)
-    assert host.gamePathCard.comboBox.currentData() == "epic"
+    assert host.gamePathCard.comboBox.currentData() == ("epic" if sys.platform == "win32" else "direct")
     assert model.game().path == str(game)
     if sys.platform == "win32":
         assert model.run_info().show_refresh

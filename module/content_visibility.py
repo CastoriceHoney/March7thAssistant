@@ -29,21 +29,25 @@ class Visibility:
     twin: bool
     collection: bool = False  # 不可知域选了庸众集：分形档案的设置不生效
     adb_cloud: bool = False  # 安卓设备选了云·星穹铁道 App
+    macos: bool = False  # 当前系统为 macOS
 
     @classmethod
     def read(cls, config, platform=None):
-        windows = (platform or sys.platform) == "win32"
+        plat = platform or sys.platform
+        windows = plat == "win32"
+        macos = plat == "darwin"
         backend, profile = configured_backend(config), configured_profile(config)
         invalid_backend = backend not in ("cloud", "adb", "local")
         if invalid_backend:
-            backend = "local" if windows else "cloud"
+            backend = "local" if (windows or macos) else "cloud"
         invalid_profile = profile not in ("pc_1080", "touch_720")
         touch = backend == "adb" if invalid_profile else profile == "touch_720"
         client = find_game_client(config.get_value("adb_game_client"))
         return cls(backend, touch, windows, invalid_backend or invalid_profile,
                    config.get_value("currencywars_strategy") in tuple(STRATEGY_NAMES), in_desktop_twin(),
                    config.get_value("unknowable_mode") == "庸众集",
-                   backend == "adb" and client is not None and client.available and client.cloud)
+                   backend == "adb" and client is not None and client.available and client.cloud,
+                   macos)
 
     def page(self, page):
         if page == "accounts":
@@ -60,9 +64,18 @@ class Visibility:
         if item.page == "run_mode" and item.section == "cloud":
             return item.id not in ADB_ONLY_CLOUD_SETTINGS
         if item.page == "run_mode" and item.section != "header":
-            return item.section == self.backend and (item.section != "local" or self.windows)
+            if item.section != self.backend:
+                return False
+            if item.section == "local":
+                if not (self.windows or self.macos):
+                    return False
+                if not self.windows and item.id in {"auto_set_game_path_enable", "background_mouse_protection"}:
+                    return False
+            return True
+        if item.id == "auto_set_resolution_enable":
+            return self.backend == "local" and (self.windows or self.macos)
         if item.id in {"update_via_launcher", "launcher_path", "launcher_title_name", "update_game_timeout",
-                       "auto_lower_graphics_enable", "auto_set_resolution_enable"}:
+                       "auto_lower_graphics_enable"}:
             return self.backend == "local" and self.windows
         if item.id in {"autostart_open_gui", "uacFreeCard", "debug_mode_enable", "notify_winotify_enable"}:
             return self.windows

@@ -3,6 +3,7 @@
 from contextlib import contextmanager
 from difflib import SequenceMatcher
 import math
+import sys
 import time
 
 from module.automation import auto
@@ -1162,7 +1163,11 @@ class UnknowableDomain:
     def _rotate(self, offset):
         self._check()
         dx = self._rotation_delta(offset)
-        if get_control_backend(cfg) == "cloud" or getattr(auto.input_handler, "is_background", False) is True:
+        is_bg = getattr(auto.input_handler, "is_background", False) is True
+        if get_control_backend(cfg) == "cloud" or is_bg or (sys.platform == "darwin" and hasattr(auto.input_handler, "mouse_move_relative")):
+            if sys.platform == "darwin" and not is_bg and get_control_backend(cfg) == "local":
+                get_game_controller().switch_to_game(force=True)
+                self._check()
             try:
                 self._send(auto.input_handler.mouse_move_relative, dx)
             except InputInterrupted:

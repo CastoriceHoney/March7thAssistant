@@ -89,6 +89,9 @@ def _local_game_process_running(controller):
     try:
         if controller.is_game_running():
             return True
+        if sys.platform == "darwin" and getattr(WindowsInputApi, "__module__", "") == "module.automation.windows_input":
+            from module.automation.macos_window import is_game_process_running
+            return is_game_process_running(controller.process_name)
         return WindowsInputApi().process_running(controller.process_name, session_id=process_session_id())
     except Exception as error:
         log.debug(f"暂未确认本地游戏进程状态：{error}")
@@ -440,7 +443,10 @@ def start_game(headless=None, *, optimize_graphics=True, screen_ready=None, pres
         for proc in psutil.process_iter(attrs=['pid', 'name']):
             if name in proc.info['name']:
                 process = psutil.Process(proc.info['pid'])
-                return process.exe()
+                exe = process.exe()
+                if sys.platform == "darwin" and not str(exe or "").lower().endswith(".exe"):
+                    return None
+                return exe
         return None
 
     def update_game_path(program_path):
@@ -1040,6 +1046,8 @@ def ensure_IME_lang_en():
     分两种情况，若系统有英语语言，则切换至英语语言，若没有，则切换输入法语言为英文
     """
     pause_ctl.checkpoint()
+    if sys.platform != "win32":
+        return True
     from module.automation.input_base import background_enabled
     if background_enabled(cfg):
         return True  # 后台文本使用 Unicode 消息，不改变用户前台窗口的输入法。

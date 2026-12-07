@@ -67,7 +67,7 @@ def test_empty_page(make_page):
 def test_non_windows_explains_which_action_is_available(make_page, monkeypatch):
     monkeypatch.setattr("module.gacha.update.sys", SimpleNamespace(platform="linux"))
     page = make_page("empty")
-    reason = "从游戏更新抽卡记录仅支持 Windows。"
+    reason = "从游戏更新抽卡记录仅支持 Windows 和 macOS。"
     assert page.updateButton.toolTip() == page.emptyState.subtitleLabel.text() == reason
     assert not page.updateButton.isEnabled()
     assert not page.emptyState.updateButton.isVisible() and page.emptyState.importButton.isVisible()

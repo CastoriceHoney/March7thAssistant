@@ -31,10 +31,11 @@ class LocalGameController(GameControllerBase):
     def reload_config(self, cfg: Config) -> None:
         """从最新配置同步本地游戏控制器参数。"""
         self.script_path = os.path.normpath(cfg.script_path) if cfg.script_path else None
-        self.game_path = os.path.normpath(cfg.game_path)
+        self.game_path = os.path.normpath(cfg.game_path) if cfg.game_path else ""
         self.process_name = cfg.game_process_name
         self.window_name = cfg.game_title_name
-        self.launch_method = cfg.get_value("game_launch_method", "direct")
+        default_method = "march7th_launcher" if sys.platform == "darwin" else "direct"
+        self.launch_method = cfg.get_value("game_launch_method", default_method)
         self._config = cfg
 
     @contextmanager
@@ -113,6 +114,9 @@ class LocalGameController(GameControllerBase):
             self.log_info("游戏已运行，复用现有游戏窗口")
             return True
 
+        if sys.platform == "darwin" and hasattr(os, "uname"):
+            return self._start_macos_game()
+
         from utils.windows_session import process_session_id
 
         if in_desktop_twin():
@@ -152,6 +156,62 @@ class LocalGameController(GameControllerBase):
                 return True
             except Exception as e:
                 self.log_error(f"启动游戏时发生错误：{e}")
+            return False
+
+    def _start_macos_game(self) -> bool:
+        from module.automation.macos_window import is_game_process_running
+        from module.game.macos_launcher import LauncherBridgeClient, LauncherBridgeError, launcher_app_installed
+
+        method = self.launch_method or "march7th_launcher"
+        path_exists = bool(self.game_path and os.path.exists(self.game_path))
+        use_launcher = method == "march7th_launcher" or (
+            method == "direct"
+            and launcher_app_installed()
+            and (not path_exists or self.game_path.lower().endswith(".exe") or os.path.isdir(self.game_path))
+        )
+
+        if use_launcher:
+            explicit_path = self.game_path if path_exists else ""
+            try:
+                resp = LauncherBridgeClient().start_hsr(
+                    game_path=explicit_path,
+                    automation=True,
+                )
+            except LauncherBridgeError as exc:
+                self.log_error(f"通过 March7th Launcher 启动游戏失败：{exc}")
+                return False
+            self.launched_new_process = bool(resp.get("started"))
+            if resp.get("alreadyRunning"):
+                self.log_info("游戏进程已在运行，已同步自动化通道")
+            else:
+                self.log_info(f"已通过 March7th Launcher 启动游戏：{explicit_path or '启动器默认配置'}")
+            return True
+
+        if is_game_process_running(self.process_name):
+            self.launched_new_process = False
+            self.log_info("游戏进程已在运行，等待游戏窗口就绪")
+            return True
+
+        if not path_exists:
+            self.log_error(f"游戏路径不存在：{self.game_path}")
+            return False
+        if self.game_path.lower().endswith(".exe"):
+            self.log_error("macOS 无法直接运行 .exe，请安装 March7th Launcher 并将启动方式设为“通过 March7th Launcher 启动”")
+            return False
+        try:
+            ext = os.path.splitext(self.game_path)[1].lower()
+            if ext == ".app" and os.path.isdir(self.game_path):
+                subprocess.Popen(["open", self.game_path])
+            elif ext in (".sh", ".command"):
+                shell = "/bin/zsh" if os.path.exists("/bin/zsh") else "/bin/sh"
+                subprocess.Popen([shell, self.game_path], cwd=os.path.dirname(os.path.abspath(self.game_path)))
+            else:
+                subprocess.Popen([self.game_path], cwd=os.path.dirname(os.path.abspath(self.game_path)))
+            self.launched_new_process = True
+            self.log_info(f"游戏启动：{self.game_path}")
+            return True
+        except Exception as exc:
+            self.log_error(f"启动游戏时发生错误：{exc}")
             return False
 
     @staticmethod
@@ -207,6 +267,12 @@ class LocalGameController(GameControllerBase):
 
     def get_input_handler(self):
         from module.automation.input_base import background_enabled
+        if sys.platform == "darwin":
+            if background_enabled(self._config):
+                from module.automation.macos_background_input import MacBackgroundInput
+                return MacBackgroundInput(self.logger, self.window_name, self.process_name)
+            from module.automation.macos_foreground_input import MacForegroundInput
+            return MacForegroundInput(self.logger, self.window_name)
         if background_enabled(self._config):
             from module.automation.background_input import BackgroundInput
             return BackgroundInput(self.logger, self.window_name, self.process_name,
@@ -217,6 +283,10 @@ class LocalGameController(GameControllerBase):
     def switch_to_game(self, force=False) -> bool:
         from module.automation.input_base import background_enabled
         if not force and background_enabled(self._config):
+            if sys.platform == "darwin":
+                from module.automation.macos_window import find_window
+                win = find_window(self.window_name)
+                return bool(win is not None and win.visible and not win.miniaturized and win.real_width > 0 and win.real_height > 0)
             # 后台模式不激活、不还原游戏窗口，只报告窗口当前能否后台操作；不阻塞也不抛出，图形界面也会调用。
             # 窗口存在但暂时不可用（例如被最小化）时由启动流程等待，不能当作游戏未运行而重新启动。
             from module.automation.windows_input import WindowsInputApi
@@ -226,6 +296,22 @@ class LocalGameController(GameControllerBase):
     def stop_game(self) -> bool:
         """终止游戏"""
         try:
+            if sys.platform == "darwin":
+                stopped_via_launcher = False
+                if getattr(self, "launch_method", None) == "march7th_launcher":
+                    from module.game.macos_launcher import LauncherBridgeClient
+                    client = LauncherBridgeClient()
+                    if client.is_socket_available(timeout=1.5):
+                        try:
+                            client.stop_hsr(self.game_path if getattr(self, "game_path", "") and os.path.exists(self.game_path) else "")
+                            stopped_via_launcher = True
+                        except Exception as exc:
+                            self.log_debug(f"通过启动器停止游戏失败，回退进程终止：{exc}")
+                if not stopped_via_launcher:
+                    self.terminate_named_process(self.process_name)
+                restore_temporary_graphics(final=True)
+                self.log_info(f"游戏终止：{self.process_name}")
+                return True
             if in_desktop_twin():
                 self.terminate_named_process(self.process_name, executable=self.game_path)
             else:
@@ -239,6 +325,10 @@ class LocalGameController(GameControllerBase):
             return False
 
     def get_window_handle(self):
+        if sys.platform == "darwin":
+            from module.automation.macos_window import find_window
+            win = find_window(self.window_name)
+            return win.window_id if win is not None else 0
         import win32gui  # 延迟导入，避免非 Windows 平台报错
         return win32gui.FindWindow(self.window_class, self.window_name)
 

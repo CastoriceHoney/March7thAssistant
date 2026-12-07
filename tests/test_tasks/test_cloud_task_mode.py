@@ -1503,7 +1503,12 @@ def test_failed_full_run_dispatches_shutdown_with_system_command_mocked(runner, 
     assert (record["status"], record["exit_code"]) == ("failed", EXIT_FAILED)
     controller.stop_game.assert_called_once_with()
     clock.sleep.assert_called_once_with(60)
-    system.assert_called_once_with("shutdown /s /t 0")
+    expected_cmd = (
+        "osascript -e 'tell application \"System Events\" to shut down'"
+        if sys.platform == "darwin"
+        else "shutdown /s /t 0"
+    )
+    system.assert_called_once_with(expected_cmd)
 
 
 def test_loop_keeps_nonterminal_failure_separate_from_next_round(runner, monkeypatch):
