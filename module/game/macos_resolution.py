@@ -533,8 +533,10 @@ def begin_macos_resolution_override(
                             existing["originalWindowHeight"] = orig_h
                         existing["targetWidth"] = target_w
                         existing["targetHeight"] = target_h
+                        existing["ownerPid"] = os.getpid()
                         _atomic_write_text(path, json.dumps(existing, ensure_ascii=False, indent=2), mode=0o600)
-                        _active_backup_path = path
+                        if backup_file is None:
+                            _active_backup_path = path
                         return True
                 record = {
                     "schema": 1,
@@ -544,10 +546,12 @@ def begin_macos_resolution_override(
                     "targetHeight": target_h,
                     "originalWindowWidth": orig_w,
                     "originalWindowHeight": orig_h,
+                    "ownerPid": os.getpid(),
                     "values": values,
                 }
                 _atomic_write_text(path, json.dumps(record, ensure_ascii=False, indent=2), mode=0o600)
-                _active_backup_path = path
+                if backup_file is None:
+                    _active_backup_path = path
                 return True
         except Exception as exc:
             if logger is not None:
@@ -588,14 +592,27 @@ def restore_macos_resolution(
                 backup_values = record.get("values") if isinstance(record.get("values"), dict) else {}
 
                 if _is_starrail_running():
+                    owner_pid = int(record.get("ownerPid") or 0)
+                    owned_by_self = (
+                        (backup_file is None and _active_backup_path == path)
+                        or (owner_pid > 0 and owner_pid == os.getpid())
+                    )
+                    if not owned_by_self:
+                        return False
+                    resized_or_noop = True
                     if orig_w > 0 and orig_h > 0 and (orig_w, orig_h) != (target_w, target_h):
                         live_size = _get_live_window_size()
                         if live_size is not None and target_w > 0 and target_h > 0 and _sizes_near(live_size, (target_w, target_h)):
-                            if _fit_live_window(orig_w, orig_h, allow_launcher_fallback=blocking) and logger is not None:
+                            resized_or_noop = _fit_live_window(orig_w, orig_h, allow_launcher_fallback=blocking)
+                            if resized_or_noop and logger is not None:
                                 logger.info(f"已将 macOS 游戏窗口恢复为原始分辨率：{orig_w}x{orig_h}")
-                    if final and backup_file is None:
-                        _active_backup_path = None
-                    return True
+                    if final and resized_or_noop:
+                        if owner_pid == os.getpid():
+                            record["ownerPid"] = 0
+                            _atomic_write_text(path, json.dumps(record, ensure_ascii=False, indent=2), mode=0o600)
+                        if backup_file is None:
+                            _active_backup_path = None
+                    return resized_or_noop
 
                 if prefix_str and settings_key and backup_values:
                     prefix_dir = Path(prefix_str)
@@ -643,4 +660,10 @@ def recover_macos_resolution(logger=None, *, backup_file: Optional[Path] = None)
     return restore_macos_resolution(final=True, logger=logger, wait_wineserver=0.0, backup_file=path)
 
 
-atexit.register(restore_macos_resolution, final=True)
+def _atexit_restore_macos_resolution() -> None:
+    if _active_backup_path is None:
+        return
+    restore_macos_resolution(final=True)
+
+
+atexit.register(_atexit_restore_macos_resolution)

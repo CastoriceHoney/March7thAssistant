@@ -51,13 +51,27 @@ DIALOG_TITLE = (.387, .290, .466, .339)
 DIALOG_CANCEL = (.387, .670, .420, .705)
 DIALOG_CANCEL_POINT = (.404, .688)
 DIALOG_CONFIRM = (.604, .670, .640, .705)
+QUEST_LOG_TITLE = (.30, .11, .68, .20)
+QUEST_LOG_TRACK = (.58, .88, .75, .95)
+QUEST_LOG_GO = (.78, .88, .96, .95)
+QUEST_LOG_GO_POINT = (.865, .912)
+TELEPORT_PROMPT_TITLE = (.43, .34, .57, .43)
+TELEPORT_PROMPT_BODY = (.36, .44, .64, .54)
+TELEPORT_PROMPT_CANCEL = (.33, .58, .47, .66)
+TELEPORT_PROMPT_CONFIRM = (.54, .58, .68, .66)
+TELEPORT_CANCEL_POINT = (.40, .615)
+TELEPORT_CONFIRM_POINT = (.61, .615)
+SUPPLY_TITLE = (.40, .02, .60, .12)
+SUPPLY_PROMPT = (.36, .78, .64, .92)
+SUPPLY_CLICK_POINT = (.5, .85)
 LEFT_HIGH = (.082, .468)
 LEFT_LOW = (.082, .730)
 ENTRY_NAMES = {
     'world': '大世界', 'events': '活动札记', 'kitchen-card': '欢闹厨房活动卡片',
     'locked': '欢闹厨房（可提前解锁）', 'participate': '欢闹厨房（前往参与）',
-    'teleport': '欢闹厨房地图传送', 'near-kitchen': '欢闹厨房门前',
-    'chat-dialog': '游戏聊天窗口', 'confirm': '提前解锁确认框',
+    'quest-go': '欢闹厨房任务详情', 'teleport': '欢闹厨房地图传送',
+    'teleport-confirm': '传送确认框', 'monthly-card': '列车补给弹窗',
+    'near-kitchen': '欢闹厨房门前', 'chat-dialog': '游戏聊天窗口', 'confirm': '提前解锁确认框',
     'theme-teleport': '神的甜品店地图传送', 'talk-prince': '幻太子对话提示',
     'start-business': '神的甜品店开始营业提示',
     'find-prince': '走向幻太子',
@@ -105,6 +119,15 @@ def _event_rows(image):
     return sorted(entries, key=lambda row: row[1][1])
 
 
+def _read_area(image: Image.Image, box: tuple[float, float, float, float]) -> str:
+    if not isinstance(image, Image.Image):
+        return _read_label(image, box)
+    from module.ocr import ocr
+
+    lines = ocr.recognize_multi_lines(_crop(image, box)) or ()
+    return ''.join(text.replace(' ', '') for _, (text, score) in lines if score >= .6)
+
+
 def inspect_entry(image: Image.Image) -> EntryView:
     """只看这一帧。通用解锁弹窗的归属由调用方从上一动作核实。"""
     if '聊天对话' in _read_label(image, CHAT_TITLE) and '发起聊天' in _read_label(image, CHAT_CONTACT):
@@ -139,10 +162,22 @@ def inspect_entry(image: Image.Image) -> EntryView:
     if (_read_label(image, DIALOG_TITLE) == '提前解锁' and _read_label(image, DIALOG_CANCEL) == '取消'
             and _read_label(image, DIALOG_CONFIRM) == '解锁'):
         return EntryView('confirm', (.612, .688))
+    if ('取消' in _read_label(image, TELEPORT_PROMPT_CANCEL)
+            and '确认' in _read_label(image, TELEPORT_PROMPT_CONFIRM)
+            and '提示' in _read_area(image, TELEPORT_PROMPT_TITLE)
+            and '是否传送至附近' in _read_area(image, TELEPORT_PROMPT_BODY)):
+        return EntryView('teleport-confirm', TELEPORT_CONFIRM_POINT)
+    if ('任务' in _read_label(image, JOURNAL) and '全部任务' in _read_label(image, EVENTS)
+            and '欢闹厨房' in _read_area(image, QUEST_LOG_TITLE)
+            and any(label in _read_label(image, QUEST_LOG_GO) for label in ('前往', '传送', '导航'))):
+        return EntryView('quest-go', QUEST_LOG_GO_POINT)
+    if ('列车补给' in _read_label(image, SUPPLY_TITLE)
+            and '点击领取今日补给' in _read_area(image, SUPPLY_PROMPT)):
+        return EntryView('monthly-card', SUPPLY_CLICK_POINT)
     if '神的甜品店' in _read_label(image, MAP_TITLE) and '传送' in _read_label(image, THEME_MAP_TELEPORT):
         return EntryView('theme-teleport', (.86, .9))
     if ('欢闹厨房' in _read_label(image, MAP_TITLE) and '停止追踪' in _read_label(image, MAP_TRACK)
-            and '传送' in _read_label(image, MAP_TELEPORT)):
+            and any(label in _read_label(image, MAP_TELEPORT) for label in ('传送', '前往'))):
         return EntryView('teleport', (.91, .918))
     return EntryView('other')
 
@@ -591,9 +626,19 @@ def enter_kitchen(directory: Path, *, wait_for_game=30, log=None, max_seconds=11
             action = '立即解锁'
         elif view.kind == 'participate':
             action = '前往参与'
+        elif view.kind == 'quest-go':
+            action = '前往任务地点'
         elif view.kind == 'teleport':
             entered = True
             action = '确认传送'
+        elif view.kind == 'teleport-confirm':
+            if entered:
+                action = '确认传送至附近'
+            else:
+                action = '取消未确认的传送弹窗'
+                view = EntryView('teleport-confirm', TELEPORT_CANCEL_POINT)
+        elif view.kind == 'monthly-card':
+            action = '领取列车补给'
         elif view.kind == 'near-kitchen':
             action = '走近厨房'
         elif view.kind == 'chat-dialog':
@@ -618,7 +663,8 @@ def enter_kitchen(directory: Path, *, wait_for_game=30, log=None, max_seconds=11
         elif action:
             unseen_since = None
             if now - last_input.get(action, -1e9) >= 3.0:
-                if attempts[action] >= 2:
+                max_attempts = 3 if action == '领取列车补给' else 2
+                if attempts[action] >= max_attempts:
                     _save_sample(image, directory / 'entry-stalled.jpg')
                     raise RuntimeError(f'活动入口两次{action}后画面未推进，已保留截图')
                 attempts[action] += 1
@@ -652,7 +698,7 @@ def enter_kitchen(directory: Path, *, wait_for_game=30, log=None, max_seconds=11
                     unavailable_since = None
                     if action == '立即解锁':
                         unlock_until = (time.monotonic() + 14, paused_seconds())
-                    elif action in ('确认解锁', '前往参与', '确认传送', '走近厨房', '传送到神的甜品店', '开始营业'):
+                    elif action in ('确认解锁', '前往参与', '前往任务地点', '确认传送', '确认传送至附近', '走近厨房', '传送到神的甜品店', '开始营业'):
                         entered = True
                 last_input[action] = time.monotonic()
                 time.sleep(.65)

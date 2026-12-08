@@ -288,3 +288,51 @@ def test_start_macos_game_defaults_to_official_without_overwriting_resolution(mo
         "automation": True,
     }]
 
+
+def test_restore_ignores_live_window_owned_by_another_process(tmp_path, monkeypatch):
+    import os
+
+    prefix = tmp_path / "wineprefix"
+    _make_user_reg(prefix, pc_size=(2560, 1600), sm_size=(2560, 1600))
+    exe = _make_game_dir(tmp_path)
+    backup = tmp_path / "backup.json"
+    ctx = {"winePrefix": str(prefix), "gameDirectory": str(exe.parent)}
+
+    mr.begin_macos_resolution_override(str(exe), (2560, 1600), (1920, 1080), active_context=ctx, backup_file=backup)
+    record = json.loads(backup.read_text(encoding="utf-8"))
+    record["ownerPid"] = os.getpid() + 99999
+    backup.write_text(json.dumps(record), encoding="utf-8")
+
+    monkeypatch.setattr(mr, "_is_starrail_running", lambda: True)
+    monkeypatch.setattr(mr, "_get_live_window_size", lambda: (1920, 1080))
+    fit_calls = []
+    monkeypatch.setattr(mr, "_fit_live_window", lambda w, h, allow_launcher_fallback=True: fit_calls.append((w, h)) or True)
+
+    assert mr.restore_macos_resolution(final=True, backup_file=backup) is False
+    assert fit_calls == []
+
+
+def test_explicit_backup_file_and_atexit_do_not_touch_other_process_override(tmp_path, monkeypatch):
+    prefix = tmp_path / "wineprefix"
+    _make_user_reg(prefix, pc_size=(2560, 1600), sm_size=(2560, 1600))
+    exe = _make_game_dir(tmp_path)
+    backup = tmp_path / "backup.json"
+    ctx = {"winePrefix": str(prefix), "gameDirectory": str(exe.parent)}
+
+    monkeypatch.setattr(mr, "_active_backup_path", None)
+    assert mr.begin_macos_resolution_override(str(exe), (2560, 1600), (1920, 1080), active_context=ctx, backup_file=backup)
+    assert mr._active_backup_path is None
+
+    called = []
+    monkeypatch.setattr(mr, "restore_macos_resolution", lambda **kwargs: called.append(kwargs) or True)
+    mr._atexit_restore_macos_resolution()
+    assert called == []
+
+
+def test_pytest_isolates_macos_resolution_backup_env():
+    import os
+
+    env_path = os.environ.get("MARCH7TH_MACOS_RESOLUTION_BACKUP", "")
+    assert env_path
+    assert ".march7th-launcher" not in env_path
+

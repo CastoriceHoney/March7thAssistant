@@ -86,6 +86,19 @@ class EntryTests(unittest.TestCase):
         self.assertEqual([call.args[1] for call in self.clicks.call_args_list],
                          [(.86, .91), entry.DIALOG_CANCEL_POINT, (.86, .91), (.61, .69)])
 
+    def test_unverified_teleport_confirm_is_cancelled_then_confirmed_after_map_goto(self):
+        home = flow.KitchenPage('活动主页', 'open-briefing')
+        views = [
+            entry.EntryView('teleport-confirm', entry.TELEPORT_CONFIRM_POINT),
+            entry.EntryView('teleport', (.91, .918)),
+            entry.EntryView('teleport-confirm', entry.TELEPORT_CONFIRM_POINT),
+            entry.EntryView('other'),
+        ]
+        self.assertEqual(self.record(views, [home]), home)
+        self.assertEqual([call.args[1] for call in self.clicks.call_args_list], [
+            entry.TELEPORT_CANCEL_POINT, (.91, .918), entry.TELEPORT_CONFIRM_POINT,
+        ])
+
     def test_unlocked_activity_and_running_shift_skip_unlock(self):
         live = flow.KitchenPage('营业中', 'run-shift')
         result = self.record([entry.EntryView('participate', (.86, .91)), entry.EntryView('other')], [live])
@@ -387,3 +400,26 @@ class ThemeStoreEntryTests(unittest.TestCase):
                  entry.NEAR_OBJECTIVE: '前往任务目标'}
         self.assertEqual(self.view(quest, world=True).kind, 'find-prince')
         self.assertEqual(self.view({**quest, entry.WORLD_PROMPT: 'F幻太子'}, world=True).kind, 'talk-prince')
+
+    def test_quest_log_map_goto_teleport_confirm_and_monthly_card_views(self):
+        quest_view = self.view({
+            entry.JOURNAL: '任务', entry.EVENTS: '全部任务',
+            entry.QUEST_LOG_TITLE: '剧场版绒绒号：欢闹厨房', entry.QUEST_LOG_GO: '前往',
+        }, world=False)
+        self.assertEqual((quest_view.kind, quest_view.point), ('quest-go', entry.QUEST_LOG_GO_POINT))
+
+        map_view = self.view({
+            entry.MAP_TITLE: '剧场版绒绒号：欢闹厨房', entry.MAP_TRACK: '停止追踪', entry.MAP_TELEPORT: '前往',
+        }, world=False)
+        self.assertEqual((map_view.kind, map_view.point), ('teleport', (.91, .918)))
+
+        confirm_view = self.view({
+            entry.TELEPORT_PROMPT_TITLE: '提示', entry.TELEPORT_PROMPT_BODY: '是否传送至附近？',
+            entry.TELEPORT_PROMPT_CANCEL: '取消', entry.TELEPORT_PROMPT_CONFIRM: '确认',
+        }, world=False)
+        self.assertEqual((confirm_view.kind, confirm_view.point), ('teleport-confirm', entry.TELEPORT_CONFIRM_POINT))
+
+        supply_view = self.view({
+            entry.SUPPLY_TITLE: '列车补给', entry.SUPPLY_PROMPT: '点击领取今日补给',
+        }, world=False)
+        self.assertEqual((supply_view.kind, supply_view.point), ('monthly-card', entry.SUPPLY_CLICK_POINT))

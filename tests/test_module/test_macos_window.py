@@ -98,6 +98,17 @@ def test_crop_client_area_removes_macos_titlebar():
     assert cropped.size == (1920, 1080)
 
 
+def test_crop_client_area_handles_mission_control_warped_frame_bounds():
+    full_img = Image.new("RGB", (1920, 1144), (10, 20, 30))
+    win = mw.MacWindow(
+        window_id=1, pid=1, title="Star Rail",
+        content_x=116.0, content_y=62.0, content_w=960.0, content_h=540.0,
+        backing_scale=2.0, real_width=1920, real_height=1080,
+    )
+    cropped = mw._crop_client_area(full_img, win, (600.0, 310.0, 417.0, 248.5))
+    assert cropped.size == (1920, 1080)
+
+
 def test_is_game_process_running_ignores_automation_bridge(monkeypatch):
     procs = [
         SimpleNamespace(info={"name": "wine64-preloader", "cmdline": ["wine64", "march7th-injector.exe", "automation-bridge", "--exe", "StarRail.exe"]}),
