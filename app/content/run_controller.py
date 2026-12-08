@@ -1689,9 +1689,6 @@ class RunController(QObject):
         # taskkill/进程崩溃不会执行子进程 finally；只恢复已确认退出的备份。
         from utils.temporary_graphics import recover_temporary_graphics
         recover_temporary_graphics(log)
-        if sys.platform == "darwin":
-            from module.game.macos_resolution import recover_macos_resolution
-            recover_macos_resolution(log)
         # 终止并清理任何和当前任务绑定的超时定时器
         self._clearTaskTimeout()
         # 复位暂停状态并清理控制文件

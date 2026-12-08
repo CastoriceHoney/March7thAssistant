@@ -91,36 +91,16 @@ class StarRailController(LocalGameController):
     def resize_game_window(self, width: int, height: int, *, deadline: Optional[float] = None) -> bool:
         """在当前显示器的工作区内调整普通窗口的客户区尺寸。"""
         if sys.platform == "darwin" and "win32gui" not in globals() and "win32gui" not in sys.modules:
-            from module.automation.macos_background_input import _WineBridgeConnection
-            from module.game.macos_launcher import LauncherBridgeClient, read_active_hsr_context
-            from module.game.macos_resolution import begin_macos_resolution_override
+            from module.game.macos_launcher import LauncherBridgeClient
             try:
                 pause_ctl.check_stop()
                 if deadline is not None and time.monotonic() >= deadline:
                     return False
-                ctx = read_active_hsr_context() or {}
-                current_res = self.get_resolution()
-                if current_res is None or current_res != (int(width), int(height)):
-                    begin_macos_resolution_override(
-                        self.game_path,
-                        current_res,
-                        (int(width), int(height)),
-                        logger=self.logger,
-                        active_context=ctx,
-                    )
-                port = int(ctx.get("bridgePort") or 0)
-                token = str(ctx.get("bridgeToken") or "")
-                if port > 0 and token:
-                    conn = _WineBridgeConnection()
-                    conn.configure(port, token)
-                    try:
-                        conn.request("fit_window", timeout=5.0, width=int(width), height=int(height))
-                        self.log_info(f"已通过后台输入桥请求将游戏窗口调整为 {width}x{height}，正在重新检查")
-                        return True
-                    finally:
-                        conn.close()
-                LauncherBridgeClient().fit_window(width, height, timeout=30.0)
-                self.log_info(f"已通过 March7th Launcher 请求将游戏窗口调整为 {width}x{height}，正在重新检查")
+                timeout = 25.0
+                if deadline is not None:
+                    timeout = max(2.0, min(timeout, deadline - time.monotonic()))
+                LauncherBridgeClient().fit_window(int(width), int(height), timeout=timeout)
+                self.log_info(f"已通过 March7th Launcher 将游戏窗口调整为 {width}x{height}，正在重新检查")
                 return True
             except Exception as exc:
                 self.log_warning(f"调整 macOS 游戏窗口失败：{exc}")

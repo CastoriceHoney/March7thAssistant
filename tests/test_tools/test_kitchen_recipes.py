@@ -18,6 +18,7 @@ from tools.kitchen import (
     TRIPLE_SCOOP,
     TRIPLE_TOFU,
     UNKNOWN_PLATE,
+    _cat_wants_parfait,
     _counter_fruit,
     _bulk_tray_orders,
     _counter_plan,
@@ -27,6 +28,7 @@ from tools.kitchen import (
     _finished_prep_recipe,
     _is_assisted_cooking,
     _last_supply_order,
+    _recognize_parfaits,
     _surplus_counter_plate,
     _wide_order_customer,
     is_open_kitchen,
@@ -200,3 +202,18 @@ class KitchenRecipeTests(unittest.TestCase):
         self.assertEqual(stacked_ingredients(hsv, 120, physical=True), TRIPLE_FISH)
         hsv[41:] = (0, 0, 234)
         self.assertNotEqual(stacked_ingredients(hsv, 120, physical=True), TRIPLE_FISH)
+
+    def test_parfait_order_bridges_one_pixel_rim_gap(self):
+        hsv = np.full((REFERENCE_HEIGHT, REFERENCE_WIDTH, 3), (0, 0, 232), dtype=np.uint8)
+        hsv[222:250, 584:612] = (5, 190, 210)
+        hsv[235:248, 610:642] = (112, 170, 210)
+        hsv[249:257, 586:639] = (112, 160, 200)
+        orders = _recognize_parfaits(hsv)
+        self.assertEqual(len(orders), 1)
+        self.assertEqual(orders[0].recipe, PARFAIT)
+
+        cat_hsv = np.full((REFERENCE_HEIGHT, REFERENCE_WIDTH, 3), (0, 0, 232), dtype=np.uint8)
+        cat_hsv[358:386, 1084:1112] = (5, 190, 210)
+        cat_hsv[371:384, 1110:1142] = (112, 170, 210)
+        cat_hsv[385:393, 1086:1139] = (112, 160, 200)
+        self.assertTrue(_cat_wants_parfait(cv2.cvtColor(cat_hsv, cv2.COLOR_HSV2RGB)))

@@ -736,7 +736,8 @@ def start_game(headless=None, *, optimize_graphics=True, screen_ready=None, pres
                     # 渠道启动已给出具体阶段错误，不重放协议/点击，不关闭用户启动器。
                     raise
             if isinstance(e, GameResolutionMismatch):
-                if retry == MAX_RETRY - 1 or not game_option_enabled(cfg, "auto_set_resolution_enable"):
+                no_reg_resize = sys.platform == "darwin" and not hasattr(sys.modules.get("tasks.game.starrailcontroller"), "set_game_resolution")
+                if retry == MAX_RETRY - 1 or no_reg_resize or not game_option_enabled(cfg, "auto_set_resolution_enable"):
                     raise GameStartupUnavailable(f"{e}，已保留游戏现场") from e
                 if cfg.auto_set_game_path_enable:
                     try:
@@ -767,9 +768,6 @@ def start_game(headless=None, *, optimize_graphics=True, screen_ready=None, pres
 def _finish_game_run():
     try:
         restore_temporary_graphics(final=True)
-        if sys.platform == "darwin":
-            from module.game.macos_resolution import restore_macos_resolution
-            restore_macos_resolution(final=True, logger=log)
     finally:
         task_power_request.release(log)
 

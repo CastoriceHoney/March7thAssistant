@@ -183,13 +183,19 @@ class KitchenFrame:
     orders: tuple[Order, ...] = ()
 
 
+def _parfait_blue_regions(hsv, box: tuple[int, int, int, int]):
+    x1, y1, x2, y2 = box
+    blue = cv2.inRange(hsv[y1:y2, x1:x2], (97, 90, 70), (132, 255, 255))
+    # Bridge 1px rim highlights splitting the blueberries from the blue plate on sharp 1080p renders.
+    closed = cv2.morphologyEx(blue, cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8))
+    return cv2.connectedComponentsWithStats(closed)[2][1:]
+
+
 def _recognize_parfaits(hsv) -> tuple[Order, ...]:
     # 备餐台也有蓝盘，所以只在顾客订单区找蓝盘、草莓和浅色订单背景。
-    x1, y1, x2, y2 = ORDERS
-    blue = cv2.inRange(hsv[y1:y2, x1:x2], (97, 90, 70), (132, 255, 255))
-    _, _, regions, _ = cv2.connectedComponentsWithStats(blue)
+    x1, y1, _, _ = ORDERS
     orders = []
-    for x, y, width, height, area in regions[1:]:
+    for x, y, width, height, area in _parfait_blue_regions(hsv, ORDERS):
         if not (35 <= width <= 80 and 1.7 < width / height < 4.5 and area >= 200):
             continue
         x, y = int(x + x1), int(y + y1)
@@ -206,10 +212,8 @@ def _recognize_parfaits(hsv) -> tuple[Order, ...]:
 def _cat_wants_parfait(rgb: np.ndarray) -> bool:
     """猫猫头顶的白色气泡里有一份芭菲（蓝盘 + 草莓）。"""
     hsv = cv2.cvtColor(rgb, cv2.COLOR_RGB2HSV)
-    x1, y1, x2, y2 = CAT_BUBBLE
-    blue = cv2.inRange(hsv[y1:y2, x1:x2], (97, 90, 70), (132, 255, 255))
-    _, _, regions, _ = cv2.connectedComponentsWithStats(blue)
-    for x, y, width, height, area in regions[1:]:
+    x1, y1, _, _ = CAT_BUBBLE
+    for x, y, width, height, area in _parfait_blue_regions(hsv, CAT_BUBBLE):
         if not (35 <= width <= 80 and 1.7 < width / height < 4.5 and area >= 200):
             continue
         x, y = int(x + x1), int(y + y1)

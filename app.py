@@ -364,9 +364,6 @@ if __name__ == "__main__":
     from module.logger import log
     from utils.temporary_graphics import recover_temporary_graphics
     recover_temporary_graphics(log)
-    if sys.platform == "darwin":
-        from module.game.macos_resolution import recover_macos_resolution
-        recover_macos_resolution(log)
 
     app.installTranslator(translator)
 

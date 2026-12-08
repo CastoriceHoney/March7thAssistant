@@ -9,7 +9,7 @@ from PIL import Image
 
 from tools.kitchen import (
     FRIEND_INTRO_TITLE, ICE_CREAM_TRAY, MIXER_LABEL, PARFAIT, PREP_PLATE, GameUnavailable, _counter_parfaits,
-    _finished_prep_recipe, _pink_area,
+    _finished_prep_recipe, _parfait_has_badge, _pink_area, _tofu_plate_state,
     _is_restock_mode, _read_label, _recognize_parfaits, _recognize_tofu, _rgb, _stock_ratios, capture_game,
 )
 
@@ -89,11 +89,18 @@ def _highlighted_fruit(image):
     return highlights[0] if len(highlights) == 1 else None
 
 
+def _parfait_ready_in_intro(rgb: np.ndarray) -> bool:
+    if _finished_prep_recipe(rgb) == PARFAIT:
+        return True
+    # The cyan tutorial drag highlight can tint the pink scoop, while the plate and finished badge remain visible.
+    return bool(_tofu_plate_state(rgb)[0] and _parfait_has_badge(rgb))
+
+
 def _order_point(image, step):
     rgb = _rgb(image)
     hsv = cv2.cvtColor(rgb, cv2.COLOR_RGB2HSV)
     if step == "serve-parfait":
-        if _finished_prep_recipe(rgb) != PARFAIT:
+        if not _parfait_ready_in_intro(rgb):
             return None
         orders = _recognize_parfaits(hsv)
         offset = (-.110, .104)
@@ -127,7 +134,7 @@ def identify_intro_step(image: Image.Image) -> str | None:
         return None
     if step == "store-parfait":
         rgb = _rgb(image)
-        if _finished_prep_recipe(rgb) != PARFAIT or len(_counter_parfaits(rgb)) >= 3:
+        if not _parfait_ready_in_intro(rgb) or len(_counter_parfaits(rgb)) >= 3:
             return None
     if step == "collect-mixer" and "制作完成" not in _read_label(image, MIXER_LABEL):
         return None

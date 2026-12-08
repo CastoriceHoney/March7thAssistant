@@ -112,3 +112,14 @@ class KitchenIntroTests(unittest.TestCase):
                 keys.press_key_down.assert_called_once_with("1")
                 keys.press_key_up.assert_called_once_with("1")
                 self.assertLess(clock[0], 1)
+
+    def test_serve_parfait_accepts_plate_with_badge_under_cyan_tutorial_halo(self):
+        image = Image.new("RGB", (1280, 720), (0, 0, 0))
+        order = SimpleNamespace(x=.48, y=.36, recipe="标准芭菲")
+        with (patch.object(intro, "_read_label", return_value="友人来访"),
+              patch.object(intro, "_prompt_text", return_value="小浣熊，可以把做好的芭菲「拖拽」给我吗？"),
+              patch.object(intro, "_finished_prep_recipe", return_value=None),
+              patch.object(intro, "_tofu_plate_state", return_value=(True, 0)),
+              patch.object(intro, "_parfait_has_badge", return_value=True),
+              patch.object(intro, "_recognize_parfaits", return_value=(order,))):
+            self.assertEqual(intro.identify_intro_step(image), "serve-parfait")
