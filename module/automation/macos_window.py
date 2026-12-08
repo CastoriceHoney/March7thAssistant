@@ -526,12 +526,29 @@ def _crop_client_area(img: Image.Image, window: MacWindow, frame_bounds: tuple[f
     fx, fy, fw, fh = frame_bounds
     if fw <= 0 or fh <= 0 or window.content_w <= 0 or window.content_h <= 0:
         return img
-    scale_x = img.width / fw
-    scale_y = img.height / fh
-    left = max(0, min(img.width - 1, int(round((window.content_x - fx) * scale_x))))
-    top = max(0, min(img.height - 1, int(round((window.content_y - fy) * scale_y))))
-    right = max(left + 1, min(img.width, int(round((window.content_x - fx + window.content_w) * scale_x))))
-    bottom = max(top + 1, min(img.height, int(round((window.content_y - fy + window.content_h) * scale_y))))
+    tol = 2.0
+    content_fits_frame = (
+        fw >= window.content_w - tol
+        and fh >= window.content_h - tol
+        and window.content_x >= fx - tol
+        and window.content_y >= fy - tol
+        and window.content_x + window.content_w <= fx + fw + tol
+        and window.content_y + window.content_h <= fy + fh + tol
+    )
+    if content_fits_frame:
+        scale_x = img.width / fw
+        scale_y = img.height / fh
+        left = max(0, min(img.width - 1, int(round((window.content_x - fx) * scale_x))))
+        top = max(0, min(img.height - 1, int(round((window.content_y - fy) * scale_y))))
+        right = max(left + 1, min(img.width, int(round((window.content_x - fx + window.content_w) * scale_x))))
+        bottom = max(top + 1, min(img.height, int(round((window.content_y - fy + window.content_h) * scale_y))))
+    else:
+        # Mission Control or window moves can warp SCK frame bounds; strip only the top titlebar by client aspect.
+        inferred_h = int(round(img.width * (window.content_h / window.content_w)))
+        if 0 < inferred_h <= img.height:
+            left, top, right, bottom = 0, img.height - inferred_h, img.width, img.height
+        else:
+            return img
     if left == 0 and top == 0 and right == img.width and bottom == img.height:
         return img
     return img.crop((left, top, right, bottom))
@@ -590,11 +607,16 @@ def capture_window_sck(window: MacWindow, crop: tuple[float, float, float, float
 
     capture_scale = window.real_width / window.content_w if window.content_w > 0 else (window.backing_scale or 1.0)
     capture_scale = max(1.0, min(capture_scale, max(window.backing_scale or 1.0, 2.0)))
+    req_w = max(1, int(round(fw * capture_scale)))
+    req_h = max(1, int(round(fh * capture_scale)))
+    if window.real_width > 0 and req_w < window.real_width:
+        req_w = int(window.real_width)
+        req_h = max(1, int(round(req_w * (fh / fw))))
 
     content_filter = sck.SCContentFilter.alloc().initWithDesktopIndependentWindow_(target_sc)
     stream_cfg = sck.SCStreamConfiguration.alloc().init()
-    stream_cfg.setWidth_(max(1, int(round(fw * capture_scale))))
-    stream_cfg.setHeight_(max(1, int(round(fh * capture_scale))))
+    stream_cfg.setWidth_(req_w)
+    stream_cfg.setHeight_(req_h)
     stream_cfg.setShowsCursor_(False)
     if hasattr(stream_cfg, "setIgnoreShadowsSingleWindow_"):
         stream_cfg.setIgnoreShadowsSingleWindow_(True)

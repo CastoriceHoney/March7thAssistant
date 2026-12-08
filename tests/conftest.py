@@ -20,6 +20,11 @@ def pytest_configure(config):
         patch.setattr(paths, "_layout", layout)
         patch.setenv(paths.SESSION_ENV, layout.serialize())  # Child processes need the same isolated data.
         config.add_cleanup(patch.undo)
+    if not os.environ.get("MARCH7TH_MACOS_RESOLUTION_BACKUP"):
+        res_dir = config._tmp_path_factory.mktemp("macos_resolution")
+        res_patch = pytest.MonkeyPatch()
+        res_patch.setenv("MARCH7TH_MACOS_RESOLUTION_BACKUP", str(res_dir / "backup.json"))
+        config.add_cleanup(res_patch.undo)
 
 
 @pytest.fixture
