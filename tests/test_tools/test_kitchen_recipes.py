@@ -120,6 +120,12 @@ class KitchenRecipeTests(unittest.TestCase):
         hsv[219:239, 721:751] = (79, 130, 200)
         self.assertEqual(tuple(order.recipe for order in _equipment_orders(hsv)), four_devices[1:])
 
+    def test_wide_equipment_order_accepts_soft_peach_and_mint_mixer_icon(self):
+        hsv = np.full((REFERENCE_HEIGHT, REFERENCE_WIDTH, 3), (0, 0, 232), dtype=np.uint8)
+        hsv[210:254, 910:922] = (92, 72, 185)
+        hsv[210:254, 922:950] = (17, 92, 225)
+        self.assertEqual(tuple(order.recipe for order in _equipment_orders(hsv)), ("整台搅拌机",))
+
     def test_final_decoration_order_is_a_separate_supply_order(self):
         hsv = np.full((REFERENCE_HEIGHT, REFERENCE_WIDTH, 3), (0, 0, 225), dtype=np.uint8)
         hsv[194:213, 622:654] = (22, 84, 211)

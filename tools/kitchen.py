@@ -414,12 +414,13 @@ def _bulk_tray_orders(hsv: np.ndarray) -> tuple[Order, ...]:
 def _equipment_orders(hsv: np.ndarray) -> tuple[Order, ...]:
     hue, saturation, value = hsv.transpose(2, 0, 1)
     orange = (hue >= 4) & (hue <= 29) & (saturation > 117) & (value > 148)
-    aqua = (hue >= 80) & (hue <= 106) & (saturation > 90) & (value > 85)
+    mixer_warm = (hue >= 4) & (hue <= 29) & (saturation > 75) & (value > 148)
+    aqua = (hue >= 80) & (hue <= 106) & (saturation > 60) & (value > 85)
     pink = ((hue < 16) | (hue > 162)) & (saturation > 26) & (saturation < 129) & (value > 167)
     blue = (hue >= 91) & (hue <= 132) & (saturation > 58) & (value > 110)
     visible = (
         (value[183:197, 649:821] < 122).mean() > .75 and orange[203:252, 655:812].mean() > .32,
-        aqua[210:254, 910:950].mean() > .08 and orange[210:254, 910:950].mean() > .12,
+        aqua[210:254, 910:950].mean() > .08 and mixer_warm[210:254, 910:950].mean() > .12,
         pink[194:263, 1008:1054].mean() > .70,
         blue[204:256, 1095:1157].mean() > .36,
     )
